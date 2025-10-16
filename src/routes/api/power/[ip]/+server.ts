@@ -1,0 +1,22 @@
+import type { RequestHandler } from '@sveltejs/kit';
+import { power as powerCommand } from '$lib/server/soundtouch';
+
+export const POST: RequestHandler = async ({ params }) => {
+  const ip = params.ip;
+  if (!ip) {
+    return new Response(JSON.stringify({ error: 'ip is required' }), {
+      status: 400,
+      headers: { 'content-type': 'application/json' }
+    });
+  }
+  try {
+    await powerCommand(ip);
+    return new Response(null, { status: 204 });
+  } catch (e: any) {
+    const message = e?.message ?? 'power command failed';
+    return new Response(JSON.stringify({ error: message }), {
+      status: 502,
+      headers: { 'content-type': 'application/json' }
+    });
+  }
+};
