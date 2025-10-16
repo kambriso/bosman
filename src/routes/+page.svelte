@@ -13,6 +13,7 @@
   let devices: Device[] = [];
   let loading = false;
   let error: string | null = null;
+  let powering: Record<string, boolean> = {};
 
   async function discover() {
     loading = true;
@@ -27,6 +28,21 @@
       error = e?.message ?? 'Unknown error';
     } finally {
       loading = false;
+    }
+  }
+
+  async function power(d: Device) {
+    try {
+      powering[d.ip] = true;
+      const res = await fetch(`/api/power/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      if (!res.ok && res.status !== 204) {
+        const msg = await res.text().catch(() => '');
+        throw new Error(`Power API failed: ${res.status} ${msg}`);
+      }
+    } catch (e) {
+      console.error('Power command failed', e);
+    } finally {
+      powering[d.ip] = false;
     }
   }
 
@@ -68,7 +84,17 @@
         <Accordion>
           {#each devices as d}
             <AccordionItem>
-              {#snippet header()}{`${d.name || 'Unknown Device'} — ${d.ip}`}{/snippet}
+              {#snippet header()}
+                <div class="flex w-full items-center justify-between gap-3">
+                  <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
+                  <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                      <path d="M12 3v9" />
+                      <path d="M18.364 5.636a9 9 0 11-12.728 0" />
+                    </svg>
+                  </Button>
+                </div>
+              {/snippet}
               <p class="mb-2 text-gray-500 dark:text-gray-400">Type: {d.type || 'SoundTouch'}</p>
               <p class="mb-2 text-gray-500 dark:text-gray-400">IP: {d.ip}</p>
               {#if d.deviceID}

@@ -93,3 +93,31 @@ export async function discoverDevices(timeoutMs = 3500, fetchTimeoutMs = 1800): 
 
   return devices;
 }
+
+// Send POWER key (press and release) to a SoundTouch device
+export async function power(ip: string): Promise<void> {
+  const host = bracketHostIfNeeded(ip);
+  const url = `http://${host}:8090/key`;
+  const key = 'POWER';
+  const press = `<key state="press" sender="Gabbo">${key}</key>`;
+  const release = `<key state="release" sender="Gabbo">${key}</key>`;
+
+  // small helper to send with timeout
+  async function postXml(body: string, timeoutMs = 4000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/xml' },
+        body,
+        signal: controller.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  await postXml(press);
+  await postXml(release);
+}
