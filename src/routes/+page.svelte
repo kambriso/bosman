@@ -15,6 +15,56 @@
   let error: string | null = null;
   let powering: Record<string, boolean> = {};
 
+  // Eagerly import all device assets as URLs (handled by Vite)
+  const assetUrls = import.meta.glob('../assets/*.{png,jpg,jpeg,svg}', { eager: true, as: 'url' }) as Record<string, string>;
+
+  // Build a lookup of best (svg>png>jpg>jpeg) by base name without extension
+  const extPriority: Record<string, number> = { svg: 4, png: 3, jpg: 2, jpeg: 1 };
+  const assetsByBase = new Map<string, string>();
+  for (const [path, url] of Object.entries(assetUrls)) {
+    const fname = path.split('/').pop()!; // e.g., "SoundTouch 20.svg"
+    const lastDot = fname.lastIndexOf('.');
+    const base = lastDot >= 0 ? fname.slice(0, lastDot) : fname;
+    const ext = lastDot >= 0 ? fname.slice(lastDot + 1).toLowerCase() : '';
+    const current = assetsByBase.get(base);
+    const currentExt = current ? current.split('.').pop()?.toLowerCase() ?? '' : '';
+    const curPriority = currentExt ? extPriority[currentExt] ?? 0 : 0;
+    const newPriority = extPriority[ext] ?? 0;
+    if (!current || newPriority > curPriority) {
+      assetsByBase.set(base, url);
+    }
+  }
+
+  function getDeviceImage(d: Device): string | undefined {
+    const display = (d.type || d.name || '').toLowerCase();
+
+    // Try to detect specific models first
+    const candidates: string[] = [];
+    if (display.includes('wave')) candidates.push('Bose Wave SoundTouch');
+    if (display.includes('30')) candidates.push('SoundTouch 30');
+    if (display.includes('20')) candidates.push('SoundTouch 20');
+    if (display.includes('10')) candidates.push('SoundTouch 10');
+
+    // If no explicit model detected, try generic SoundTouch
+    if (candidates.length === 0) {
+      // Prefer 20 as a neutral default if available
+      candidates.push('SoundTouch 20', 'SoundTouch 30', 'SoundTouch 10', 'Bose Wave SoundTouch');
+    }
+
+    for (const base of candidates) {
+      const url = assetsByBase.get(base);
+      if (url) return url;
+    }
+
+    // Fallback: any asset that starts with SoundTouch
+    for (const [base, url] of assetsByBase) {
+      if (base.toLowerCase().startsWith('soundtouch')) return url;
+    }
+
+    // Final fallback: return undefined; UI will handle absence
+    return undefined;
+  }
+
   async function discover() {
     loading = true;
     error = null;
@@ -86,7 +136,12 @@
             <AccordionItem>
               {#snippet header()}
                 <div class="flex w-full items-center justify-between gap-3">
-                  <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
+                  <div class="flex items-center gap-3">
+                    {#if getDeviceImage(d)}
+                      <img src={getDeviceImage(d)} alt={`Image of ${d.type || d.name || 'SoundTouch'}`} class="h-8 w-8 shrink-0 object-contain" />
+                    {/if}
+                    <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
+                  </div>
                   <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
                       <path d="M12 3v9" />
