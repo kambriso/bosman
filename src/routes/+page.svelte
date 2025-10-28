@@ -383,7 +383,7 @@
                     <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
                   </div>
                   <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
                       <path d="M12 3v9" />
                       <path d="M18.364 5.636a9 9 0 11-12.728 0" />
                     </svg>
@@ -492,7 +492,7 @@
                               {#if addActing[`${d.ip}|${opt.ip}`]}
                                 <Spinner size="4" class="mr-1" />
                               {/if}
-                              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
                                 <path d="M12 5v14" />
                                 <path d="M5 12h14" />
                               </svg>
