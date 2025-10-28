@@ -1,4 +1,5 @@
 import SSDP from 'node-ssdp';
+
 const { Client: SSDPClient } = SSDP;
 
 export type DiscoveredDevice = {
@@ -51,8 +52,7 @@ export async function fetchInfo(ip: string, fetchTimeoutMs = 2000): Promise<Part
     clearTimeout(timer);
     const text = await res.text();
     if (!text) return null;
-    const meta = parseInfoXml(text);
-    return meta;
+    return parseInfoXml(text);
   } catch {
     return null;
   }
