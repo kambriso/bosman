@@ -15,6 +15,11 @@ export type ZoneInfo = {
   members: { ip: string; mac: string }[]; // includes master as first element typically
 };
 
+export type MediaServerBrief = {
+  id: string; // UDN/user id without 'uuid:'
+  friendlyName: string;
+};
+
 function isIPv6(host: string) {
   return host.includes(':');
 }
@@ -216,6 +221,211 @@ export async function getZone(ip: string): Promise<ZoneInfo | null> {
     return { master: meta.mac, members: [{ ip, mac: meta.mac }] };
   }
   return { master: '', members: [] };
+}
+
+// ---- Media servers on a specific SoundTouch device ----
+
+function normalizeUuid(id?: string | null): string | undefined {
+  const uuidMatch = id?.match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/);
+  return uuidMatch ? uuidMatch[0].toLowerCase() : undefined;
+}
+
+export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> {
+  try {
+    // Hinweis aus Issue: verfügbare Quellen via GET /sources
+    // Einige Firmware akzeptiert auch POST (teils ohne Body). Wir versuchen zuerst GET, dann Fallback POST.
+    const host = bracketHostIfNeeded(ip);
+    const url = `http://${host}:8090/sources`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    let xml = '';
+    try {
+      const getRes = await fetch(url, { method: 'GET', signal: controller.signal });
+      xml = await getRes.text();
+    } catch {
+      // Fallback auf POST ohne Body (manche Geräte erwarteten das historisch)
+      const postRes = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: '', signal: controller.signal });
+      xml = await postRes.text();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!xml) return [];
+
+    const servers: MediaServerBrief[] = [];
+
+    // Bose /sources returns <sourceItem ...> entries. For DLNA, the one of interest is source="STORED_MUSIC".
+    // Important: Many firmwares do NOT include <account> or <user> elements. Instead, the UUID is in the
+    // sourceAccount attribute, e.g. sourceAccount="fa095e.../0". Also, some entries are self-closing.
+
+    // Grab both paired and self-closing tags
+    const itemRegex = /<sourceItem\b[^>]*?(?:>[^<]*<\/sourceItem>|\/>)/gi;
+    const items = xml.match(itemRegex) || [];
+
+    function getAttr(block: string, attr: string): string | undefined {
+      const re = new RegExp(attr + '\\s*=\\s*"([^"]*)"', 'i');
+      return re.exec(block)?.[1];
+    }
+
+    function extractName(block: string): string | undefined {
+      // Prefer inner text if present (e.g., AVM FRITZ!Mediaserver)
+      const inner = />\s*([^<][\s\S]*?)\s*<\/sourceItem>/i.exec(block)?.[1]?.trim();
+      if (inner) return inner;
+      const name = /<sourceFriendlyName>([\s\S]*?)<\/sourceFriendlyName>/i.exec(block)?.[1]
+        || /<friendlyName>([\s\S]*?)<\/friendlyName>/i.exec(block)?.[1]
+        || /<displayName>([\s\S]*?)<\/displayName>/i.exec(block)?.[1]
+        || /<name>([\s\S]*?)<\/name>/i.exec(block)?.[1]
+        || undefined;
+      return name?.trim();
+    }
+
+    function extractId(block: string): string | undefined {
+      // 1) Prefer attribute sourceAccount="<uuid>/0"
+      const srcAcc = getAttr(block, 'sourceAccount');
+      if (srcAcc) {
+        const uuidPart = srcAcc.split('/')[0].replace(/^uuid:/i, '');
+        const norm = normalizeUuid(uuidPart);
+        if (norm) return norm;
+      }
+      // 2) Fallback to <account> or <user> elements
+      const account = /<account>([\s\S]*?)<\/account>/i.exec(block)?.[1]?.trim();
+      if (account) {
+        const uuidPart = account.split('/')[0].replace(/^uuid:/i, '');
+        const norm = normalizeUuid(uuidPart);
+        if (norm) return norm;
+      }
+      const user = /<user>([\s\S]*?)<\/user>/i.exec(block)?.[1]?.trim();
+      if (user) {
+        const norm = normalizeUuid(user.replace(/^uuid:/i, ''));
+        if (norm) return norm;
+      }
+      return undefined;
+    }
+
+    for (const b of items) {
+      const sourceAttr = getAttr(b, 'source');
+      const isStored = /STORED_MUSIC/i.test(sourceAttr || '') || /<source>STORED_MUSIC<\/source>/i.test(b);
+      if (!isStored) continue;
+      const id = extractId(b);
+      const name = extractName(b) || 'Media Server';
+      if (id) servers.push({ id, friendlyName: name });
+    }
+
+    if (servers.length > 0) {
+      // de-duplicate
+      const map = new Map<string, MediaServerBrief>();
+      for (const s of servers) if (!map.has(s.id)) map.set(s.id, s);
+      return Array.from(map.values());
+    }
+
+    // Fallback: try to extract a single server from the whole XML
+    const fallbackId = normalizeUuid(xml?.replace(/^uuid:/i, ''));
+    const fallbackName = /<friendlyName>([\s\S]*?)<\/friendlyName>/i.exec(xml)?.[1]
+      || /<displayName>([\s\S]*?)<\/displayName>/i.exec(xml)?.[1]
+      || /<name>([\s\S]*?)<\/name>/i.exec(xml)?.[1]
+      || undefined;
+    if (fallbackId && fallbackName) {
+      return [{ id: fallbackId, friendlyName: fallbackName.trim() }];
+    }
+
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+// ---- Media browsing / selection helpers (STORED_MUSIC, SEARCH etc.) ----
+
+export type BrowseParams = {
+  source: 'STORED_MUSIC';
+  sourceAccount: string; // e.g. "<uuid>/0"
+  containerLocation?: string; // when omitted, browse root
+  startItem?: number;
+  numItems?: number;
+};
+
+export type BrowseItem = {
+  type: 'container' | 'item';
+  title: string;
+  location?: string; // for playable items
+  containerLocation?: string; // for navigating into containers
+};
+
+export async function boseBrowse(ip: string, params: BrowseParams): Promise<BrowseItem[]> {
+  const { source, sourceAccount, containerLocation, startItem = 1, numItems = 200 } = params;
+  const xml = [`<browse source="${source}" sourceAccount="${escapeXml(sourceAccount)}">`];
+  if (containerLocation) xml.push(`<containerLocation>${escapeXml(containerLocation)}</containerLocation>`);
+  xml.push(`<startItem>${startItem}</startItem>`);
+  xml.push(`<numItems>${numItems}</numItems>`);
+  xml.push(`</browse>`);
+  const body = xml.join('');
+  const host = bracketHostIfNeeded(ip);
+  const url = `http://${host}:8090/browse`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/xml; charset=utf-8' },
+      body,
+      signal: controller.signal
+    });
+    const text = await res.text();
+    return parseBrowseResponse(text);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function boseSelectStoredMusic(ip: string, args: { sourceAccount: string; location: string; itemName: string; isPresetable?: boolean }) {
+  const host = bracketHostIfNeeded(ip);
+  const url = `http://${host}:8090/select`;
+  const isPresetable = args.isPresetable ?? true;
+  const body =
+    `<ContentItem source="STORED_MUSIC" sourceAccount="${escapeXml(args.sourceAccount)}" location="${escapeXml(args.location)}" isPresetable="${isPresetable ? 'true' : 'false'}">` +
+    `<itemName>${escapeXml(args.itemName)}</itemName>` +
+    `</ContentItem>`;
+  await httpPost(ip, '/select', body);
+}
+
+export async function setMusicServiceAccount(ip: string, displayName: string, userId: string) {
+  const body =
+    `<credentials source="STORED_MUSIC" displayName="${escapeXml(displayName)}">` +
+    `<user>${escapeXml(userId)}</user>` +
+    `<pass/>` +
+    `</credentials>`;
+  await httpPost(ip, '/setMusicServiceAccount', body);
+}
+
+function escapeXml(s: string) {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function parseBrowseResponse(xml: string): BrowseItem[] {
+  const items: BrowseItem[] = [];
+  // Containers look like: <item type="container" containerLocation="..."> <itemName>Title</itemName>
+  const containerRegex = /<item[^>]*\btype="container"[^>]*>([\s\S]*?)<\/item>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = containerRegex.exec(xml))) {
+    const block = m[1];
+    const title = /<itemName>([^<]+)<\/itemName>/i.exec(block)?.[1]?.trim() || 'Container';
+    const containerLocation = /\bcontainerLocation="([^"]+)"/i.exec(m[0])?.[1];
+    items.push({ type: 'container', title, containerLocation });
+  }
+  // Playable items look like: <item type="track|station" location="..."> <itemName>Title</itemName>
+  const itemRegex = /<item[^>]*\btype="(?:track|station|item)"[^>]*>([\s\S]*?)<\/item>/gi;
+  while ((m = itemRegex.exec(xml))) {
+    const block = m[1];
+    const title = /<itemName>([^<]+)<\/itemName>/i.exec(block)?.[1]?.trim() || 'Item';
+    const location = /\blocation="([^"]+)"/i.exec(m[0])?.[1];
+    items.push({ type: 'item', title, location });
+  }
+  return items;
 }
 
 export async function setZone(masterIp: string, masterMac: string, members: { ip: string; mac: string }[], senderIPAddress?: string): Promise<void> {

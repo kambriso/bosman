@@ -80,7 +80,7 @@ Content-Type: application/xml
 
 <ContentItem source="STORED_MUSIC"
   sourceAccount="fa095ecc-e13e-40e7-8e6c-485D350B36C7/0"
-  location="5:audio5:part25:692691:5 TRACK"
+  location="4:cont2:615:part22:33"
   isPresetable="true">
   <itemName>Rock Alternative Stream</itemName>
 </ContentItem>
