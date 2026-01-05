@@ -172,7 +172,14 @@ async function httpGet(ip: string, path: string, timeoutMs = 4000): Promise<stri
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { method: 'GET', signal: controller.signal });
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => '');
+      throw new Error(`GET ${path} failed: ${res.status} ${errorText}`);
+    }
     return await res.text();
+  } catch (e: any) {
+    console.error(`httpGet failed for ${url}:`, e);
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -241,10 +248,13 @@ export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> 
     let xml = '';
     try {
       const getRes = await fetch(url, { method: 'GET', signal: controller.signal });
+      if (!getRes.ok) throw new Error(`GET /sources failed: ${getRes.status}`);
       xml = await getRes.text();
-    } catch {
+    } catch (e: any) {
+      console.warn(`GET /sources failed for ${ip}, trying POST fallback:`, e?.message || e);
       // Fallback auf POST ohne Body (manche Geräte erwarteten das historisch)
       const postRes = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: '', signal: controller.signal });
+      if (!postRes.ok) throw new Error(`POST /sources fallback failed: ${postRes.status}`);
       xml = await postRes.text();
     } finally {
       clearTimeout(timer);
@@ -328,7 +338,8 @@ export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> 
     }
 
     return [];
-  } catch {
+  } catch (e: any) {
+    console.error(`listMediaServers failed for ${ip}:`, e);
     return [];
   }
 }
@@ -370,8 +381,15 @@ export async function boseBrowse(ip: string, params: BrowseParams): Promise<Brow
       body,
       signal: controller.signal
     });
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => '');
+      throw new Error(`Browse failed: ${res.status} ${errorText}`);
+    }
     const text = await res.text();
     return parseBrowseResponse(text);
+  } catch (e: any) {
+    console.error(`boseBrowse failed for ${ip}:`, e);
+    throw e;
   } finally {
     clearTimeout(timer);
   }

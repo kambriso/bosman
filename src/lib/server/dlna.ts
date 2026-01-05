@@ -173,14 +173,15 @@ export async function discoverMediaServers(timeoutMs = 5500): Promise<MediaServe
         const timer = setTimeout(() => controller.abort(), 4000);
         const res = await fetch(loc, { signal: controller.signal });
         clearTimeout(timer);
+        if (!res.ok) throw new Error(`Failed to fetch ${loc}: ${res.status}`);
         const xml = await res.text();
         const meta = parseDeviceDescription(xml);
         // Only keep devices that actually describe a MediaServer
         if (meta.isMediaServer && meta.udn) {
           results.push({ id: meta.udn, friendlyName: meta.friendlyName || 'Media Server', location: loc });
         }
-      } catch {
-        // ignore
+      } catch (e: any) {
+        console.warn(`discoverMediaServers: failed to probe ${loc}:`, e?.message || e);
       }
     })
   );
