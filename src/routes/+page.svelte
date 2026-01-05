@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem } from 'flowbite-svelte';
   import ZoneManager from '$lib/components/ZoneManager.svelte';
+  import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
 
   type Device = {
     name: string;
@@ -16,10 +17,10 @@
     members: { ip: string; mac: string }[];
   } | null;
 
-  let devices: Device[] = [];
-  let loading = false;
-  let error: string | null = null;
-  let powering: Record<string, boolean> = {};
+  let devices = $state<Device[]>([]);
+  let loading = $state(false);
+  let error = $state<string | null>(null);
+  let powering = $state<Record<string, boolean>>({});
 
   // Zone functionality moved into ZoneManager component
 
@@ -120,82 +121,95 @@
   onMount(() => {
     discover();
   });
+
+  // Media-Server-UI ist in eine eigene Geräte-Tab-Komponente ausgelagert
 </script>
 
 <div class="min-h-screen bg-gray-50 text-gray-900">
   <div class="mx-auto max-w-5xl p-6">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold">BosMan — Bose SoundTouch Devices</h1>
-      <Button color="blue" onclick={discover} outline disabled={loading}>
-        {#if loading}
-          <Spinner size="6" class="mr-2" /> Scanning...
-        {:else}
-          Discover Devices
-        {/if}
-      </Button>
-    </div>
+    <h1 class="text-2xl font-bold">BosMan</h1>
 
-    {#if error}
-      <div class="mt-4">
-        <Alert color="red">{error}</Alert>
-      </div>
-    {/if}
+    <Tabs class="mt-4">
+      <TabItem open title="Geräte">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xl font-semibold">Bose SoundTouch Devices</h2>
+          <Button color="blue" onclick={discover} outline disabled={loading}>
+            {#if loading}
+              <Spinner size="6" class="mr-2" /> Scanning...
+            {:else}
+              Discover Devices
+            {/if}
+          </Button>
+        </div>
 
-    <div class="mt-6">
-      {#if loading && devices.length === 0}
-        <Card>
-          <div class="flex items-center">
-            <Spinner size="8" class="mr-3" />
-            <div>Searching your local network for Bose SoundTouch devices...</div>
+        {#if error}
+          <div class="mt-4">
+            <Alert color="red">{error}</Alert>
           </div>
-        </Card>
-      {/if}
+        {/if}
 
-      {#if devices.length > 0}
-        <Accordion>
-          {#each devices as d}
-            <AccordionItem>
-              {#snippet header()}
-                <div class="flex w-full items-center justify-between gap-3">
-                  <div class="flex items-center gap-3">
-                    {#if getDeviceImage(d)}
-                      <img src={getDeviceImage(d)} alt={`Image of ${d.type || d.name || 'SoundTouch'}`} class="h-8 w-8 shrink-0 object-contain" />
-                    {/if}
-                    <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
-                  </div>
-                  <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-                      <path d="M12 3v9" />
-                      <path d="M18.364 5.636a9 9 0 11-12.728 0" />
-                    </svg>
-                  </Button>
-                </div>
-              {/snippet}
-              <Tabs>
-                <TabItem open title="Overview">
-                  <div class="mt-2 space-y-2 text-gray-600">
-                    <p>Type: {d.type || 'SoundTouch'}</p>
-                    <p>IP: {d.ip}</p>
-                    {#if d.deviceID}
-                      <p>Device ID: {d.deviceID}</p>
-                    {/if}
-                    {#if d.mac}
-                      <p>MAC: {d.mac}</p>
-                    {/if}
-                  </div>
-                </TabItem>
-                <TabItem title="Zone">
-                  <ZoneManager {devices} master={d} />
-                </TabItem>
-              </Tabs>
-            </AccordionItem>
-          {/each}
-        </Accordion>
-      {/if}
-    </div>
+        <div class="mt-6">
+          {#if loading && devices.length === 0}
+            <Card>
+              <div class="flex items-center">
+                <Spinner size="8" class="mr-3" />
+                <div>Searching your local network for Bose SoundTouch devices...</div>
+              </div>
+            </Card>
+          {/if}
 
-    {#if !loading && devices.length === 0}
-      <div class="mt-10 text-center text-gray-600">No devices found yet. Make sure your Bose SoundTouch is on the same network and try again.</div>
-    {/if}
+          {#if devices.length > 0}
+            <Accordion>
+              {#each devices as d}
+                <AccordionItem>
+                  {#snippet header()}
+                    <div class="flex w-full items-center justify-between gap-3">
+                      <div class="flex items-center gap-3">
+                        {#if getDeviceImage(d)}
+                          <img src={getDeviceImage(d)} alt={`Image of ${d.type || d.name || 'SoundTouch'}`} class="h-8 w-8 shrink-0 object-contain" />
+                        {/if}
+                        <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
+                      </div>
+                      <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                          <path d="M12 3v9" />
+                          <path d="M18.364 5.636a9 9 0 11-12.728 0" />
+                        </svg>
+                      </Button>
+                    </div>
+                  {/snippet}
+                  <Tabs>
+                    <TabItem open title="Overview">
+                      <div class="mt-2 space-y-2 text-gray-600">
+                        <p>Type: {d.type || 'SoundTouch'}</p>
+                        <p>IP: {d.ip}</p>
+                        {#if d.deviceID}
+                          <p>Device ID: {d.deviceID}</p>
+                        {/if}
+                        {#if d.mac}
+                          <p>MAC: {d.mac}</p>
+                        {/if}
+                      </div>
+                    </TabItem>
+                    <TabItem title="Zone">
+                      <ZoneManager {devices} master={d} />
+                    </TabItem>
+                    <TabItem title="Media Server">
+                      <DeviceMediaServerTab targetDeviceIp={d.ip} />
+                    </TabItem>
+                  </Tabs>
+                </AccordionItem>
+              {/each}
+            </Accordion>
+          {/if}
+        </div>
+
+        {#if !loading && devices.length === 0}
+          <div class="mt-10 text-center text-gray-600">No devices found yet. Make sure your Bose SoundTouch is on the same network and try again.</div>
+        {/if}
+      </TabItem>
+
+      <!-- Globaler Media-Server-Tab wurde entfernt; Media-Server ist je Gerät verfügbar. -->
+    </Tabs>
   </div>
 </div>

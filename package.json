@@ -52,6 +52,7 @@
     "@capacitor/splash-screen": "^7.0.2",
     "@capacitor/status-bar": "^7.0.2",
     "@sveltejs/adapter-node": "^5.3.3",
+    "fast-xml-parser": "^5.3.3",
     "node-ssdp": "^4.0.1",
     "simple-datatables": "^10.0.0",
     "sql.js": "^1.13.0",

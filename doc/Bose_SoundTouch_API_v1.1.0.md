@@ -38,6 +38,7 @@
 | 1.0.0 | December 5, 2014 | Initial Release |
 | 1.0.1 | December 17, 2014 | Section 3 updated with a link to the License Agreement; corrected variable names, WebSocket port to 8080, and typos. |
 | 1.1.0 | February 5, 2016 | Clarified `/select`, added WebSocket setup instructions, and reorganized sections. |
+| 1.1.1 | December 16, 2025 | Project note: Added examples and confirmed usage for `/setMusicServiceAccount`, `/browse` with `source=STORED_MUSIC`, and `/select` to play DLNA Media Server items. |
 
 ---
 

@@ -1,6 +1,12 @@
 import SSDP from 'node-ssdp';
+import { XMLParser } from 'fast-xml-parser';
 
 const { Client: SSDPClient } = SSDP;
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '',
+  removeNSPrefix: true
+});
 
 export type DiscoveredDevice = {
   ip: string;
@@ -13,6 +19,11 @@ export type DiscoveredDevice = {
 export type ZoneInfo = {
   master: string; // master MAC
   members: { ip: string; mac: string }[]; // includes master as first element typically
+};
+
+export type MediaServerBrief = {
+  id: string; // UDN/user id without 'uuid:'
+  friendlyName: string;
 };
 
 function isIPv6(host: string) {
@@ -33,12 +44,17 @@ function extractIpFromLocation(location: string): string | null {
 }
 
 function parseInfoXml(xml: string) {
-  const pick = (tag: string) => new RegExp(`<${tag}>([^<]+)</${tag}>`, 'i').exec(xml)?.[1];
+  const obj = parser.parse(xml);
+  const info = obj?.info;
+  const device = obj?.root?.device || obj?.device;
+  const target = info || device;
+  if (!target) return {} as Partial<DiscoveredDevice>;
+
   return {
-    name: (pick('name') ?? pick('friendlyName'))?.trim(),
-    deviceID: (pick('deviceID') ?? pick('udn')?.replace('uuid:', ''))?.trim(),
-    type: (pick('type') ?? pick('modelName') ?? 'SoundTouch')?.trim(),
-    mac: (pick('mac') ?? pick('macAddress'))?.trim()
+    name: (target.name || target.friendlyName)?.trim(),
+    deviceID: (target.deviceID || target.deviceid || target.UDN || target.udn)?.replace(/^uuid:/i, '')?.trim(),
+    type: (target.type || target.modelName || 'SoundTouch')?.trim(),
+    mac: (target.components?.component?.macAddress || target.macAddress || target.mac)?.trim()
   } as Partial<DiscoveredDevice>;
 }
 
@@ -147,16 +163,19 @@ export async function power(ip: string): Promise<void> {
 // ---- Zone helpers ----
 
 function parseZoneXml(xml: string): ZoneInfo | null {
-  const masterMatch = /<zone[^>]*\bmaster="([^"]+)"/i.exec(xml);
-  if (!masterMatch) return null;
-  const master = masterMatch[1];
+  const obj = parser.parse(xml);
+  const zone = obj?.zone;
+  if (!zone) return null;
+
+  const master = zone.master;
   const members: { ip: string; mac: string }[] = [];
-  // match <member ipaddress="IP">MAC</member>
-  const memberRegex = /<member[^>]*ipaddress="([^"]+)"[^>]*>([^<]+)<\/member>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = memberRegex.exec(xml))) {
-    members.push({ ip: m[1], mac: m[2].trim() });
+  const rawMembers = zone.member ? (Array.isArray(zone.member) ? zone.member : [zone.member]) : [];
+  for (const m of rawMembers) {
+    if (m.ipaddress && m['#text']) {
+      members.push({ ip: m.ipaddress, mac: m['#text'].trim() });
+    }
   }
+
   return { master, members };
 }
 
@@ -167,7 +186,14 @@ async function httpGet(ip: string, path: string, timeoutMs = 4000): Promise<stri
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { method: 'GET', signal: controller.signal });
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => '');
+      throw new Error(`GET ${path} failed: ${res.status} ${errorText}`);
+    }
     return await res.text();
+  } catch (e: any) {
+    console.error(`httpGet failed for ${url}:`, e);
+    throw e;
   } finally {
     clearTimeout(timer);
   }
@@ -216,6 +242,194 @@ export async function getZone(ip: string): Promise<ZoneInfo | null> {
     return { master: meta.mac, members: [{ ip, mac: meta.mac }] };
   }
   return { master: '', members: [] };
+}
+
+// ---- Media servers on a specific SoundTouch device ----
+
+function normalizeUuid(id?: string | null): string | undefined {
+  const uuidMatch = id?.match(/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/);
+  return uuidMatch ? uuidMatch[0].toLowerCase() : undefined;
+}
+
+export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> {
+  try {
+    const host = bracketHostIfNeeded(ip);
+    const url = `http://${host}:8090/sources`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    let xml = '';
+    try {
+      const getRes = await fetch(url, { method: 'GET', signal: controller.signal });
+      if (!getRes.ok) throw new Error(`GET /sources failed: ${getRes.status}`);
+      xml = await getRes.text();
+    } catch (e: any) {
+      console.warn(`GET /sources failed for ${ip}, trying POST fallback:`, e?.message || e);
+      const postRes = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: '', signal: controller.signal });
+      if (!postRes.ok) throw new Error(`POST /sources fallback failed: ${postRes.status}`);
+      xml = await postRes.text();
+    } finally {
+      clearTimeout(timer);
+    }
+    if (!xml) return [];
+
+    const obj = parser.parse(xml);
+    const sources = obj?.sources;
+    if (!sources) return [];
+
+    const rawItems = sources.sourceItem ? (Array.isArray(sources.sourceItem) ? sources.sourceItem : [sources.sourceItem]) : [];
+    const servers: MediaServerBrief[] = [];
+
+    for (const b of rawItems) {
+      const sourceAttr = b.source;
+      const isStored = /STORED_MUSIC/i.test(sourceAttr || '');
+      if (!isStored) continue;
+
+      // Extract ID from sourceAccount or account or user
+      let id: string | undefined;
+      const srcAcc = b.sourceAccount;
+      if (srcAcc) {
+        id = normalizeUuid(srcAcc.split('/')[0].replace(/^uuid:/i, ''));
+      }
+      if (!id && b.account) {
+        id = normalizeUuid(b.account.split('/')[0].replace(/^uuid:/i, ''));
+      }
+      if (!id && b.user) {
+        id = normalizeUuid(b.user.replace(/^uuid:/i, ''));
+      }
+
+      // Extract Name
+      let name = b['#text'] || b.sourceFriendlyName || b.friendlyName || b.displayName || b.name;
+      if (typeof name === 'string') name = name.trim();
+
+      if (id) servers.push({ id, friendlyName: name || 'Media Server' });
+    }
+
+    if (servers.length > 0) {
+      const map = new Map<string, MediaServerBrief>();
+      for (const s of servers) if (!map.has(s.id)) map.set(s.id, s);
+      return Array.from(map.values());
+    }
+
+    // Fallback: try to extract from whole XML if parsing sourceItems failed to find STORED_MUSIC
+    const fallbackId = normalizeUuid(xml?.replace(/^uuid:/i, ''));
+    if (fallbackId) {
+      const fallbackName = obj?.friendlyName || obj?.displayName || obj?.name;
+      if (fallbackName) return [{ id: fallbackId, friendlyName: fallbackName.trim() }];
+    }
+
+    return [];
+  } catch (e: any) {
+    console.error(`listMediaServers failed for ${ip}:`, e);
+    return [];
+  }
+}
+
+// ---- Media browsing / selection helpers (STORED_MUSIC, SEARCH etc.) ----
+
+export type BrowseParams = {
+  source: 'STORED_MUSIC';
+  sourceAccount: string; // e.g. "<uuid>/0"
+  containerLocation?: string; // when omitted, browse root
+  startItem?: number;
+  numItems?: number;
+};
+
+export type BrowseItem = {
+  type: 'container' | 'item';
+  title: string;
+  location?: string; // for playable items
+  containerLocation?: string; // for navigating into containers
+};
+
+export async function boseBrowse(ip: string, params: BrowseParams): Promise<BrowseItem[]> {
+  const { source, sourceAccount, containerLocation, startItem = 1, numItems = 200 } = params;
+  const xml = [`<browse source="${source}" sourceAccount="${escapeXml(sourceAccount)}">`];
+  if (containerLocation) xml.push(`<containerLocation>${escapeXml(containerLocation)}</containerLocation>`);
+  xml.push(`<startItem>${startItem}</startItem>`);
+  xml.push(`<numItems>${numItems}</numItems>`);
+  xml.push(`</browse>`);
+  const body = xml.join('');
+  const host = bracketHostIfNeeded(ip);
+  const url = `http://${host}:8090/browse`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/xml; charset=utf-8' },
+      body,
+      signal: controller.signal
+    });
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => '');
+      throw new Error(`Browse failed: ${res.status} ${errorText}`);
+    }
+    const text = await res.text();
+    return parseBrowseResponse(text);
+  } catch (e: any) {
+    console.error(`boseBrowse failed for ${ip}:`, e);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function boseSelectStoredMusic(ip: string, args: { sourceAccount: string; location: string; itemName: string; isPresetable?: boolean }) {
+  const host = bracketHostIfNeeded(ip);
+  const url = `http://${host}:8090/select`;
+  const isPresetable = args.isPresetable ?? true;
+  const body =
+    `<ContentItem source="STORED_MUSIC" sourceAccount="${escapeXml(args.sourceAccount)}" location="${escapeXml(args.location)}" isPresetable="${isPresetable ? 'true' : 'false'}">` +
+    `<itemName>${escapeXml(args.itemName)}</itemName>` +
+    `</ContentItem>`;
+  await httpPost(ip, '/select', body);
+}
+
+export async function setMusicServiceAccount(ip: string, displayName: string, userId: string) {
+  const body =
+    `<credentials source="STORED_MUSIC" displayName="${escapeXml(displayName)}">` +
+    `<user>${escapeXml(userId)}</user>` +
+    `<pass/>` +
+    `</credentials>`;
+  await httpPost(ip, '/setMusicServiceAccount', body);
+}
+
+function escapeXml(s: string) {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function parseBrowseResponse(xml: string): BrowseItem[] {
+  const obj = parser.parse(xml);
+  const browse = obj?.browse;
+  if (!browse) return [];
+
+  const items: BrowseItem[] = [];
+  const rawItems = browse.items?.item ? (Array.isArray(browse.items.item) ? browse.items.item : [browse.items.item]) : [];
+
+  for (const i of rawItems) {
+    const title = (i.itemName || 'Unknown').trim();
+    if (i.type === 'container') {
+      items.push({
+        type: 'container',
+        title,
+        containerLocation: i.containerLocation
+      });
+    } else {
+      items.push({
+        type: 'item',
+        title,
+        location: i.location
+      });
+    }
+  }
+
+  return items;
 }
 
 export async function setZone(masterIp: string, masterMac: string, members: { ip: string; mac: string }[], senderIPAddress?: string): Promise<void> {

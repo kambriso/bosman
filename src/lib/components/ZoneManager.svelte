@@ -15,19 +15,18 @@
     members: { ip: string; mac: string }[];
   } | null;
 
-  export let master: Device;
-  export let devices: Device[] = [];
+  let { master, devices = [] }: { master: Device; devices: Device[] } = $props();
 
   // Local state for this Zone view
-  let zoneLoading = false;
-  let zoneError: string | null = null;
-  let zone: ZoneInfo = null;
-  let zoneActing = false;
-  let addActing: Record<string, boolean> = {};
+  let zoneLoading = $state(false);
+  let zoneError = $state<string | null>(null);
+  let zone = $state<ZoneInfo>(null);
+  let zoneActing = $state(false);
+  let addActing = $state<Record<string, boolean>>({});
 
   // Global zones knowledge to compute availability
-  let allZonesByIp: Record<string, ZoneInfo> = {};
-  let allZonesLoading = false;
+  let allZonesByIp = $state<Record<string, ZoneInfo>>({});
+  let allZonesLoading = $state(false);
 
   function nameForDevice(dev?: Device | null) {
     if (!dev) return 'Unknown';
