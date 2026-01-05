@@ -1,6 +1,12 @@
 import SSDP from 'node-ssdp';
+import { XMLParser } from 'fast-xml-parser';
 
 const { Client: SSDPClient } = SSDP;
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '',
+  removeNSPrefix: true
+});
 
 export type MediaServer = {
   id: string; // use UDN without 'uuid:'
@@ -21,24 +27,22 @@ export async function getMediaServerDescription(location: string) {
   const res = await fetch(location);
   if (!res.ok) throw new Error(`Failed to fetch device description: ${res.status}`);
   const xml = await res.text();
-  
-  const pick = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i').exec(xml)?.[1]?.trim();
-  const serviceListMatch = /<serviceList>([\s\S]*?)<\/serviceList>/i.exec(xml)?.[1] || '';
-  
-  // Find ContentDirectory service
-  const services = serviceListMatch.split(/<service>/i).slice(1);
-  let controlUrl = '';
-  for (const s of services) {
-    if (s.includes('urn:schemas-upnp-org:service:ContentDirectory:')) {
-      controlUrl = /<controlURL>([\s\S]*?)<\/controlURL>/i.exec(s)?.[1]?.trim() || '';
-      break;
-    }
-  }
+  const obj = parser.parse(xml);
+  const device = obj?.root?.device || obj?.device;
+
+  const findService = (services: any, type: string) => {
+    if (!services?.service) return null;
+    const list = Array.isArray(services.service) ? services.service : [services.service];
+    return list.find((s: any) => s.serviceType?.includes(type));
+  };
+
+  const contentDirectory = findService(device?.serviceList, 'ContentDirectory');
+  const controlUrl = contentDirectory?.controlURL || '';
 
   const url = new URL(location);
   return {
-    udn: pick('UDN')?.replace(/^uuid:/i, ''),
-    friendlyName: pick('friendlyName'),
+    udn: (device?.UDN || '').replace(/^uuid:/i, ''),
+    friendlyName: device?.friendlyName || '',
     controlUrl: controlUrl,
     baseUrl: `${url.protocol}//${url.host}`
   };
@@ -80,52 +84,33 @@ export async function browseMediaServer(baseUrl: string, controlUrl: string, obj
 }
 
 function parseSoapBrowseResponse(xml: string) {
-  // The result is usually XML-encoded inside a <Result> tag
-  const resultEncoded = /<Result>([\s\S]*?)<\/Result>/i.exec(xml)?.[1];
+  const obj = parser.parse(xml);
+  const resultEncoded = obj?.Envelope?.Body?.BrowseResponse?.Result || obj?.Body?.BrowseResponse?.Result;
   if (!resultEncoded) return [];
 
-  // Decode XML entities (simple version)
-  const resultXml = resultEncoded
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-
+  const resultXml = parser.parse(resultEncoded);
+  const root = resultXml?.['DIDL-Lite'] || resultXml;
   const items: any[] = [];
-  
-  // Parse containers
-  const containerRegex = /<container\s+([^>]*)>([\s\S]*?)<\/container>/gi;
-  let match;
-  while ((match = containerRegex.exec(resultXml))) {
-    const attrs = match[1];
-    const content = match[2];
-    const id = /id="([^"]+)"/.exec(attrs)?.[1] || '';
-    const childCountStr = /childCount="([^"]+)"/.exec(attrs)?.[1];
-    const childCount = childCountStr ? parseInt(childCountStr, 10) : undefined;
-    const title = /<dc:title>([\s\S]*?)<\/dc:title>/i.exec(content)?.[1] || 'Unknown';
+
+  const containers = root?.container ? (Array.isArray(root.container) ? root.container : [root.container]) : [];
+  for (const c of containers) {
     items.push({
       type: 'container',
-      title,
-      id,
-      objectId: id, // For DLNA we use objectId
-      childCount
+      title: c.title || 'Unknown',
+      id: c.id || '',
+      objectId: c.id || '',
+      childCount: c.childCount ? parseInt(c.childCount, 10) : undefined
     });
   }
 
-  // Parse items
-  const itemRegex = /<item\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/item>/gi;
-  while ((match = itemRegex.exec(resultXml))) {
-    const id = match[1];
-    const content = match[2];
-    const title = /<dc:title>([\s\S]*?)<\/dc:title>/i.exec(content)?.[1] || 'Unknown';
-    const resUrl = /<res[^>]*>([\s\S]*?)<\/res>/i.exec(content)?.[1];
+  const rawItems = root?.item ? (Array.isArray(root.item) ? root.item : [root.item]) : [];
+  for (const i of rawItems) {
     items.push({
       type: 'item',
-      title,
-      id,
-      location: resUrl,
-      objectId: id
+      title: i.title || 'Unknown',
+      id: i.id || '',
+      location: i.res,
+      objectId: i.id || ''
     });
   }
 
@@ -133,12 +118,14 @@ function parseSoapBrowseResponse(xml: string) {
 }
 
 function parseDeviceDescription(xml: string): { udn?: string; friendlyName?: string; isMediaServer: boolean } {
-  const pick = (tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i').exec(xml)?.[1]?.trim();
-  const udn = pick('UDN') || pick('udn') || undefined;
-  const friendlyName = pick('friendlyName') || pick('modelName') || 'Media Server';
-  // Detect MediaServer anywhere in the device/embedded device list
+  const obj = parser.parse(xml);
+  const device = obj?.root?.device || obj?.device;
+  const udn = device?.UDN || device?.udn;
+  const friendlyName = device?.friendlyName || device?.modelName || 'Media Server';
+  
+  // Detect MediaServer anywhere in the XML
   const isMediaServer = /<deviceType>\s*urn:schemas-upnp-org:device:MediaServer:\d+\s*<\/deviceType>/i.test(xml);
-  return { udn: udn?.replace(/^uuid:/i, ''), friendlyName, isMediaServer };
+  return { udn: (udn || '').replace(/^uuid:/i, ''), friendlyName, isMediaServer };
 }
 
 export async function discoverMediaServers(timeoutMs = 5500): Promise<MediaServer[]> {

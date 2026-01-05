@@ -1,6 +1,12 @@
 import SSDP from 'node-ssdp';
+import { XMLParser } from 'fast-xml-parser';
 
 const { Client: SSDPClient } = SSDP;
+const parser = new XMLParser({
+  ignoreAttributes: false,
+  attributeNamePrefix: '',
+  removeNSPrefix: true
+});
 
 export type DiscoveredDevice = {
   ip: string;
@@ -38,12 +44,17 @@ function extractIpFromLocation(location: string): string | null {
 }
 
 function parseInfoXml(xml: string) {
-  const pick = (tag: string) => new RegExp(`<${tag}>([^<]+)</${tag}>`, 'i').exec(xml)?.[1];
+  const obj = parser.parse(xml);
+  const info = obj?.info;
+  const device = obj?.root?.device || obj?.device;
+  const target = info || device;
+  if (!target) return {} as Partial<DiscoveredDevice>;
+
   return {
-    name: (pick('name') ?? pick('friendlyName'))?.trim(),
-    deviceID: (pick('deviceID') ?? pick('udn')?.replace('uuid:', ''))?.trim(),
-    type: (pick('type') ?? pick('modelName') ?? 'SoundTouch')?.trim(),
-    mac: (pick('mac') ?? pick('macAddress'))?.trim()
+    name: (target.name || target.friendlyName)?.trim(),
+    deviceID: (target.deviceID || target.deviceid || target.UDN || target.udn)?.replace(/^uuid:/i, '')?.trim(),
+    type: (target.type || target.modelName || 'SoundTouch')?.trim(),
+    mac: (target.components?.component?.macAddress || target.macAddress || target.mac)?.trim()
   } as Partial<DiscoveredDevice>;
 }
 
@@ -152,16 +163,19 @@ export async function power(ip: string): Promise<void> {
 // ---- Zone helpers ----
 
 function parseZoneXml(xml: string): ZoneInfo | null {
-  const masterMatch = /<zone[^>]*\bmaster="([^"]+)"/i.exec(xml);
-  if (!masterMatch) return null;
-  const master = masterMatch[1];
+  const obj = parser.parse(xml);
+  const zone = obj?.zone;
+  if (!zone) return null;
+
+  const master = zone.master;
   const members: { ip: string; mac: string }[] = [];
-  // match <member ipaddress="IP">MAC</member>
-  const memberRegex = /<member[^>]*ipaddress="([^"]+)"[^>]*>([^<]+)<\/member>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = memberRegex.exec(xml))) {
-    members.push({ ip: m[1], mac: m[2].trim() });
+  const rawMembers = zone.member ? (Array.isArray(zone.member) ? zone.member : [zone.member]) : [];
+  for (const m of rawMembers) {
+    if (m.ipaddress && m['#text']) {
+      members.push({ ip: m.ipaddress, mac: m['#text'].trim() });
+    }
   }
+
   return { master, members };
 }
 
@@ -239,8 +253,6 @@ function normalizeUuid(id?: string | null): string | undefined {
 
 export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> {
   try {
-    // Hinweis aus Issue: verfügbare Quellen via GET /sources
-    // Einige Firmware akzeptiert auch POST (teils ohne Body). Wir versuchen zuerst GET, dann Fallback POST.
     const host = bracketHostIfNeeded(ip);
     const url = `http://${host}:8090/sources`;
     const controller = new AbortController();
@@ -252,7 +264,6 @@ export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> 
       xml = await getRes.text();
     } catch (e: any) {
       console.warn(`GET /sources failed for ${ip}, trying POST fallback:`, e?.message || e);
-      // Fallback auf POST ohne Body (manche Geräte erwarteten das historisch)
       const postRes = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/xml' }, body: '', signal: controller.signal });
       if (!postRes.ok) throw new Error(`POST /sources fallback failed: ${postRes.status}`);
       xml = await postRes.text();
@@ -261,80 +272,49 @@ export async function listMediaServers(ip: string): Promise<MediaServerBrief[]> 
     }
     if (!xml) return [];
 
+    const obj = parser.parse(xml);
+    const sources = obj?.sources;
+    if (!sources) return [];
+
+    const rawItems = sources.sourceItem ? (Array.isArray(sources.sourceItem) ? sources.sourceItem : [sources.sourceItem]) : [];
     const servers: MediaServerBrief[] = [];
 
-    // Bose /sources returns <sourceItem ...> entries. For DLNA, the one of interest is source="STORED_MUSIC".
-    // Important: Many firmwares do NOT include <account> or <user> elements. Instead, the UUID is in the
-    // sourceAccount attribute, e.g. sourceAccount="fa095e.../0". Also, some entries are self-closing.
-
-    // Grab both paired and self-closing tags
-    const itemRegex = /<sourceItem\b[^>]*?(?:>[^<]*<\/sourceItem>|\/>)/gi;
-    const items = xml.match(itemRegex) || [];
-
-    function getAttr(block: string, attr: string): string | undefined {
-      const re = new RegExp(attr + '\\s*=\\s*"([^"]*)"', 'i');
-      return re.exec(block)?.[1];
-    }
-
-    function extractName(block: string): string | undefined {
-      // Prefer inner text if present (e.g., AVM FRITZ!Mediaserver)
-      const inner = />\s*([^<][\s\S]*?)\s*<\/sourceItem>/i.exec(block)?.[1]?.trim();
-      if (inner) return inner;
-      const name = /<sourceFriendlyName>([\s\S]*?)<\/sourceFriendlyName>/i.exec(block)?.[1]
-        || /<friendlyName>([\s\S]*?)<\/friendlyName>/i.exec(block)?.[1]
-        || /<displayName>([\s\S]*?)<\/displayName>/i.exec(block)?.[1]
-        || /<name>([\s\S]*?)<\/name>/i.exec(block)?.[1]
-        || undefined;
-      return name?.trim();
-    }
-
-    function extractId(block: string): string | undefined {
-      // 1) Prefer attribute sourceAccount="<uuid>/0"
-      const srcAcc = getAttr(block, 'sourceAccount');
-      if (srcAcc) {
-        const uuidPart = srcAcc.split('/')[0].replace(/^uuid:/i, '');
-        const norm = normalizeUuid(uuidPart);
-        if (norm) return norm;
-      }
-      // 2) Fallback to <account> or <user> elements
-      const account = /<account>([\s\S]*?)<\/account>/i.exec(block)?.[1]?.trim();
-      if (account) {
-        const uuidPart = account.split('/')[0].replace(/^uuid:/i, '');
-        const norm = normalizeUuid(uuidPart);
-        if (norm) return norm;
-      }
-      const user = /<user>([\s\S]*?)<\/user>/i.exec(block)?.[1]?.trim();
-      if (user) {
-        const norm = normalizeUuid(user.replace(/^uuid:/i, ''));
-        if (norm) return norm;
-      }
-      return undefined;
-    }
-
-    for (const b of items) {
-      const sourceAttr = getAttr(b, 'source');
-      const isStored = /STORED_MUSIC/i.test(sourceAttr || '') || /<source>STORED_MUSIC<\/source>/i.test(b);
+    for (const b of rawItems) {
+      const sourceAttr = b.source;
+      const isStored = /STORED_MUSIC/i.test(sourceAttr || '');
       if (!isStored) continue;
-      const id = extractId(b);
-      const name = extractName(b) || 'Media Server';
-      if (id) servers.push({ id, friendlyName: name });
+
+      // Extract ID from sourceAccount or account or user
+      let id: string | undefined;
+      const srcAcc = b.sourceAccount;
+      if (srcAcc) {
+        id = normalizeUuid(srcAcc.split('/')[0].replace(/^uuid:/i, ''));
+      }
+      if (!id && b.account) {
+        id = normalizeUuid(b.account.split('/')[0].replace(/^uuid:/i, ''));
+      }
+      if (!id && b.user) {
+        id = normalizeUuid(b.user.replace(/^uuid:/i, ''));
+      }
+
+      // Extract Name
+      let name = b['#text'] || b.sourceFriendlyName || b.friendlyName || b.displayName || b.name;
+      if (typeof name === 'string') name = name.trim();
+
+      if (id) servers.push({ id, friendlyName: name || 'Media Server' });
     }
 
     if (servers.length > 0) {
-      // de-duplicate
       const map = new Map<string, MediaServerBrief>();
       for (const s of servers) if (!map.has(s.id)) map.set(s.id, s);
       return Array.from(map.values());
     }
 
-    // Fallback: try to extract a single server from the whole XML
+    // Fallback: try to extract from whole XML if parsing sourceItems failed to find STORED_MUSIC
     const fallbackId = normalizeUuid(xml?.replace(/^uuid:/i, ''));
-    const fallbackName = /<friendlyName>([\s\S]*?)<\/friendlyName>/i.exec(xml)?.[1]
-      || /<displayName>([\s\S]*?)<\/displayName>/i.exec(xml)?.[1]
-      || /<name>([\s\S]*?)<\/name>/i.exec(xml)?.[1]
-      || undefined;
-    if (fallbackId && fallbackName) {
-      return [{ id: fallbackId, friendlyName: fallbackName.trim() }];
+    if (fallbackId) {
+      const fallbackName = obj?.friendlyName || obj?.displayName || obj?.name;
+      if (fallbackName) return [{ id: fallbackId, friendlyName: fallbackName.trim() }];
     }
 
     return [];
@@ -425,24 +405,30 @@ function escapeXml(s: string) {
 }
 
 function parseBrowseResponse(xml: string): BrowseItem[] {
+  const obj = parser.parse(xml);
+  const browse = obj?.browse;
+  if (!browse) return [];
+
   const items: BrowseItem[] = [];
-  // Containers look like: <item type="container" containerLocation="..."> <itemName>Title</itemName>
-  const containerRegex = /<item[^>]*\btype="container"[^>]*>([\s\S]*?)<\/item>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = containerRegex.exec(xml))) {
-    const block = m[1];
-    const title = /<itemName>([^<]+)<\/itemName>/i.exec(block)?.[1]?.trim() || 'Container';
-    const containerLocation = /\bcontainerLocation="([^"]+)"/i.exec(m[0])?.[1];
-    items.push({ type: 'container', title, containerLocation });
+  const rawItems = browse.items?.item ? (Array.isArray(browse.items.item) ? browse.items.item : [browse.items.item]) : [];
+
+  for (const i of rawItems) {
+    const title = (i.itemName || 'Unknown').trim();
+    if (i.type === 'container') {
+      items.push({
+        type: 'container',
+        title,
+        containerLocation: i.containerLocation
+      });
+    } else {
+      items.push({
+        type: 'item',
+        title,
+        location: i.location
+      });
+    }
   }
-  // Playable items look like: <item type="track|station" location="..."> <itemName>Title</itemName>
-  const itemRegex = /<item[^>]*\btype="(?:track|station|item)"[^>]*>([\s\S]*?)<\/item>/gi;
-  while ((m = itemRegex.exec(xml))) {
-    const block = m[1];
-    const title = /<itemName>([^<]+)<\/itemName>/i.exec(block)?.[1]?.trim() || 'Item';
-    const location = /\blocation="([^"]+)"/i.exec(m[0])?.[1];
-    items.push({ type: 'item', title, location });
-  }
+
   return items;
 }
 
