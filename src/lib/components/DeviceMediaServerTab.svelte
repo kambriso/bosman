@@ -3,23 +3,23 @@
   import { Button, Card, Spinner, Alert, Listgroup, ListgroupItem } from 'flowbite-svelte';
   import { AngleRightOutline, PlayOutline } from 'flowbite-svelte-icons';
 
-  export let targetDeviceIp: string;
+  let { targetDeviceIp }: { targetDeviceIp: string } = $props();
 
   type MediaServer = { id: string; friendlyName: string; location?: string };
   type BrowseItem = { type: 'container' | 'item'; title: string; location?: string; containerLocation?: string; objectId?: string; childCount?: number };
 
-  let msLoading = false;
-  let dlnaDiscoveryLoading = false;
-  let msError: string | null = null;
-  let mediaServers: MediaServer[] = [];
-  let dlnaServers: MediaServer[] = [];
-  let selectedServer: MediaServer | null = null;
-  let browsingMode: 'bose' | 'dlna' = 'bose';
-  let items: BrowseItem[] = [];
-  let breadcrumbs: { title: string; containerLocation?: string; objectId?: string }[] = [];
+  let msLoading = $state(false);
+  let dlnaDiscoveryLoading = $state(false);
+  let msError = $state<string | null>(null);
+  let mediaServers = $state<MediaServer[]>([]);
+  let dlnaServers = $state<MediaServer[]>([]);
+  let selectedServer = $state<MediaServer | null>(null);
+  let browsingMode = $state<'bose' | 'dlna'>('bose');
+  let items = $state<BrowseItem[]>([]);
+  let breadcrumbs = $state<{ title: string; containerLocation?: string; objectId?: string }[]>([]);
 
-  let currentDlnaBaseUrl = '';
-  let currentDlnaControlUrl = '';
+  let currentDlnaBaseUrl = $state('');
+  let currentDlnaControlUrl = $state('');
 
   function isPlayableContainer(item: BrowseItem): boolean {
     // In DLNA mode, containers with childCount=0 or childCount=1 are often streams

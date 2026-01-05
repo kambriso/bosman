@@ -17,10 +17,10 @@
     members: { ip: string; mac: string }[];
   } | null;
 
-  let devices: Device[] = [];
-  let loading = false;
-  let error: string | null = null;
-  let powering: Record<string, boolean> = {};
+  let devices = $state<Device[]>([]);
+  let loading = $state(false);
+  let error = $state<string | null>(null);
+  let powering = $state<Record<string, boolean>>({});
 
   // Zone functionality moved into ZoneManager component
 
