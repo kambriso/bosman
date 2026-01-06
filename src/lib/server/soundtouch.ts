@@ -153,14 +153,12 @@ export async function discoverDevices(timeoutMs = 3500, fetchTimeoutMs = 1800): 
 }
 
 // Send POWER key (press and release) to a SoundTouch device
-export async function power(ip: string): Promise<void> {
+export async function pressKey(ip: string, key: string): Promise<void> {
   const host = bracketHostIfNeeded(ip);
   const url = `http://${host}:8090/key`;
-  const key = 'POWER';
   const press = `<key state="press" sender="Gabbo">${key}</key>`;
   const release = `<key state="release" sender="Gabbo">${key}</key>`;
 
-  // small helper to send with timeout
   async function postXml(body: string, timeoutMs = 4000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -178,6 +176,26 @@ export async function power(ip: string): Promise<void> {
 
   await postXml(press);
   await postXml(release);
+}
+
+export async function power(ip: string): Promise<void> {
+  return pressKey(ip, 'POWER');
+}
+
+export async function play(ip: string): Promise<void> {
+  return pressKey(ip, 'PLAY');
+}
+
+export async function pause(ip: string): Promise<void> {
+  return pressKey(ip, 'PAUSE');
+}
+
+export async function stop(ip: string): Promise<void> {
+  return pressKey(ip, 'STOP');
+}
+
+export async function playPause(ip: string): Promise<void> {
+  return pressKey(ip, 'PLAY_PAUSE');
 }
 
 // ---- Zone helpers ----

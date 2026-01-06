@@ -178,6 +178,33 @@
     }
   }
 
+  async function play(d: Device) {
+    try {
+      await fetch(`/api/play/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      await updateNowPlaying(d);
+    } catch (e) {
+      console.error('Play command failed', e);
+    }
+  }
+
+  async function pause(d: Device) {
+    try {
+      await fetch(`/api/pause/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      await updateNowPlaying(d);
+    } catch (e) {
+      console.error('Pause command failed', e);
+    }
+  }
+
+  async function stop(d: Device) {
+    try {
+      await fetch(`/api/stop/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      await updateNowPlaying(d);
+    } catch (e) {
+      console.error('Stop command failed', e);
+    }
+  }
+
   function nameForDevice(dev?: Device | null) {
     if (!dev) return 'Unknown';
     return `${dev.name || 'Device'} — ${dev.ip}`;
@@ -315,6 +342,24 @@
                                   {#if d.nowPlaying.playStatus}
                                     <span class="text-xs text-gray-400 font-medium uppercase">{d.nowPlaying.playStatus.replace('_STATE', '')}</span>
                                   {/if}
+                                </div>
+
+                                <div class="mt-4 flex gap-2">
+                                  <Button size="xs" color="light" onclick={() => play(d)} aria-label="Play">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
+                                      <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
+                                    </svg>
+                                  </Button>
+                                  <Button size="xs" color="light" onclick={() => pause(d)} aria-label="Pause">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
+                                      <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
+                                    </svg>
+                                  </Button>
+                                  <Button size="xs" color="light" onclick={() => stop(d)} aria-label="Stop">
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
+                                      <rect width="12" height="12" x="6" y="6" rx="1" />
+                                    </svg>
+                                  </Button>
                                 </div>
                               </div>
                             </div>
