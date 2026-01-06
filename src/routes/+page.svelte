@@ -361,6 +361,12 @@
                   {#snippet header()}
                     <div class="flex w-full items-center justify-between gap-3">
                       <div class="flex items-center gap-3">
+                        <Button color={d.nowPlaying && d.nowPlaying.source !== 'STANDBY' ? 'green' : 'red'} size="xs" outline onclick={(e) => { e.stopPropagation(); power(d); }} disabled={powering[d.ip]} aria-label="Power">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                            <path d="M12 3v9" />
+                            <path d="M18.364 5.636a9 9 0 11-12.728 0" />
+                          </svg>
+                        </Button>
                         {#if getDeviceImage(d)}
                           <img src={getDeviceImage(d)} alt={`Image of ${d.type || d.name || 'SoundTouch'}`} class="h-8 w-8 shrink-0 object-contain" />
                         {/if}
@@ -371,12 +377,6 @@
                           </span>
                         {/if}
                       </div>
-                      <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-                          <path d="M12 3v9" />
-                          <path d="M18.364 5.636a9 9 0 11-12.728 0" />
-                        </svg>
-                      </Button>
                     </div>
                   {/snippet}
                   <Tabs>
