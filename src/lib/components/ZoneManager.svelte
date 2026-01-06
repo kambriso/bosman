@@ -65,15 +65,28 @@
   function engagedElsewhere(dev: Device): boolean {
     const devMac = macOf(dev);
     if (!devMac) return false;
+    
+    // Wenn es bereits in unserer aktuellen Zone ist, ist es nicht "woanders" beschäftigt
     if (isInCurrentZone(dev)) return false;
-    for (const [, z] of Object.entries(allZonesByIp)) {
-      if (!z) continue;
-      if (!z.master || z.members.length <= 1) continue;
-      const inThatZone = z.members.some((m) => m.mac.toLowerCase() === devMac);
-      if (!inThatZone) continue;
-      const masterMac = macOf(master);
-      if (!masterMac) return true;
-      if (z.master.toLowerCase() !== masterMac) return true;
+
+    const currentMasterMac = macOf(master);
+    if (!currentMasterMac) return false;
+
+    // Wir prüfen die Zonen-Informationen, die wir von allen Geräten gesammelt haben
+    for (const [ip, z] of Object.entries(allZonesByIp)) {
+      if (!z || !z.master) continue;
+      
+      // Eine Zone ist für uns nur relevant, wenn sie mehr als ein Mitglied hat
+      // (Bose gibt oft Einzel-Geräte als Master ihrer eigenen "Zone" zurück)
+      if (z.members.length <= 1) continue;
+
+      const isMemberOfThatZone = z.members.some((m) => m.mac.toLowerCase() === devMac);
+      if (!isMemberOfThatZone) continue;
+
+      // Wenn das Gerät Mitglied in einer Zone ist, deren Master NICHT unser aktueller Master ist
+      if (z.master.toLowerCase() !== currentMasterMac) {
+        return true;
+      }
     }
     return false;
   }

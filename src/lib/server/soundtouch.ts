@@ -48,11 +48,22 @@ function parseInfoXml(xml: string) {
   const target = info || device;
   if (!target) return {} as Partial<DiscoveredDevice>;
 
+  const deviceID = (target.deviceID || target.deviceid || target.UDN || target.udn)?.replace(/^uuid:/i, '')?.trim();
+  
+  // Extrahiere MAC aus Komponenten-Liste (kann Objekt oder Array sein)
+  let mac = target.macAddress || target.mac;
+  if (!mac && target.components?.component) {
+    const comps = Array.isArray(target.components.component) 
+      ? target.components.component 
+      : [target.components.component];
+    mac = comps.find((c: any) => c.macAddress)?.macAddress;
+  }
+
   return {
     name: (target.name || target.friendlyName)?.trim(),
-    deviceID: (target.deviceID || target.deviceid || target.UDN || target.udn)?.replace(/^uuid:/i, '')?.trim(),
+    deviceID,
     type: (target.type || target.modelName || 'SoundTouch')?.trim(),
-    mac: (target.components?.component?.macAddress || target.macAddress || target.mac)?.trim()
+    mac: (mac || deviceID)?.trim() // Fallback auf deviceID, da diese meist die MAC ist
   } as Partial<DiscoveredDevice>;
 }
 
