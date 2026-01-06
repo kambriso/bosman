@@ -21,6 +21,14 @@
     mute: boolean;
   };
 
+  type Preset = {
+    id: number;
+    itemName: string;
+    source: string;
+    location: string;
+    sourceAccount?: string;
+  };
+
   type Device = {
     name: string;
     ip: string;
@@ -29,6 +37,7 @@
     deviceID?: string;
     nowPlaying?: NowPlayingInfo | null;
     volume?: VolumeInfo | null;
+    presets?: Preset[] | null;
   };
 
   type ZoneInfo = {
@@ -101,11 +110,11 @@
       const res = await fetch('/api/devices');
       if (!res.ok) throw new Error(`Discovery failed: ${res.status}`);
       const data = await res.json();
-      devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null, volume: null }));
+      devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null, volume: null, presets: [] }));
       // Zone availability is managed inside the ZoneManager component
       
-      // Fetch nowPlaying and volume for all devices
-      await Promise.all(devices.flatMap(d => [updateNowPlaying(d), updateVolume(d)]));
+      // Fetch nowPlaying, volume and presets for all devices
+      await Promise.all(devices.flatMap(d => [updateNowPlaying(d), updateVolume(d), updatePresets(d)]));
     } catch (e: any) {
       error = e?.message ?? 'Unknown error';
     } finally {
@@ -143,6 +152,21 @@
     }
   }
 
+  async function updatePresets(d: Device) {
+    try {
+      const res = await fetch(`/api/presets/${encodeURIComponent(d.ip)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const index = devices.findIndex(dev => dev.ip === d.ip);
+        if (index !== -1) {
+          devices[index].presets = data.presets;
+        }
+      }
+    } catch (e) {
+      console.error(`Failed to update presets for ${d.ip}`, e);
+    }
+  }
+
   async function setDeviceVolume(d: Device, volume: number) {
     try {
       const res = await fetch(`/api/volume/${encodeURIComponent(d.ip)}`, {
@@ -171,10 +195,29 @@
         const msg = await res.text().catch(() => '');
         throw new Error(`Power API failed: ${res.status} ${msg}`);
       }
+      // Update state after a short delay
+      setTimeout(() => {
+        updateNowPlaying(d);
+        updateVolume(d);
+        updatePresets(d);
+      }, 1000);
     } catch (e) {
       console.error('Power command failed', e);
     } finally {
       powering[d.ip] = false;
+    }
+  }
+
+  async function selectPreset(d: Device, presetId: number) {
+    try {
+      await fetch(`/api/key/${encodeURIComponent(d.ip)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: `PRESET_${presetId}` })
+      });
+      setTimeout(() => updateNowPlaying(d), 1000);
+    } catch (e) {
+      console.error(`Failed to select preset ${presetId} for ${d.ip}`, e);
     }
   }
 
@@ -316,10 +359,32 @@
                                 max="100"
                                 value={d.volume.target}
                                 onchange={(e) => {
+                                  // @ts-ignore
                                   const val = parseInt(e.target.value, 10);
                                   setDeviceVolume(d, val);
                                 }}
                               />
+                            </div>
+                          {/if}
+
+                          {#if d.presets && d.presets.length > 0}
+                            <div class="mt-4 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
+                              <span class="text-sm font-semibold text-gray-500 uppercase block mb-2">Presets</span>
+                              <div class="grid grid-cols-3 gap-2">
+                                {#each [1, 2, 3, 4, 5, 6] as id}
+                                  {@const preset = d.presets.find(p => p.id === id)}
+                                  <Button
+                                    size="xs"
+                                    color={preset ? 'blue' : 'light'}
+                                    outline={!preset}
+                                    class="truncate"
+                                    onclick={() => selectPreset(d, id)}
+                                    title={preset?.itemName || `Preset ${id}`}
+                                  >
+                                    {id}
+                                  </Button>
+                                {/each}
+                              </div>
                             </div>
                           {/if}
                         </div>

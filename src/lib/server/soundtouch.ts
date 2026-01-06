@@ -46,6 +46,14 @@ export type VolumeInfo = {
   mute: boolean;
 };
 
+export interface Preset {
+  id: number;
+  itemName: string;
+  source: string;
+  location: string;
+  sourceAccount?: string;
+}
+
 function isIPv6(host: string) {
   return host.includes(':');
 }
@@ -267,6 +275,31 @@ function parseVolumeXml(xml: string): VolumeInfo | null {
     actual: parseInt(v.actualvolume, 10),
     mute: v.muteenabled === 'true' || v.muteenabled === true
   };
+}
+
+export async function getPresets(ip: string): Promise<Preset[]> {
+  try {
+    const xml = await httpGet(ip, '/presets');
+    return parsePresetsXml(xml);
+  } catch (e) {
+    console.error(`getPresets failed for ${ip}:`, e);
+    return [];
+  }
+}
+
+function parsePresetsXml(xml: string): Preset[] {
+  const obj = parser.parse(xml);
+  const presetsObj = obj?.presets;
+  if (!presetsObj) return [];
+
+  const rawPresets = presetsObj.preset ? (Array.isArray(presetsObj.preset) ? presetsObj.preset : [presetsObj.preset]) : [];
+  return rawPresets.map((p: any) => ({
+    id: parseInt(p.id, 10),
+    itemName: p.ContentItem?.itemName || '',
+    source: p.ContentItem?.source || '',
+    location: p.ContentItem?.location || '',
+    sourceAccount: p.ContentItem?.sourceAccount
+  }));
 }
 
 export async function setVolume(ip: string, volume: number): Promise<void> {
