@@ -1,19 +1,9 @@
 <script lang="ts">
   import { Button, Spinner, Alert } from 'flowbite-svelte';
   import { onMount, onDestroy } from 'svelte';
+  import type { Device as DiscoveredDevice, ZoneInfo } from '$lib/utils/boseShared';
 
-  export type Device = {
-    name: string;
-    ip: string;
-    mac?: string;
-    type?: string;
-    deviceID?: string;
-  };
-
-  type ZoneInfo = {
-    master: string; // master MAC
-    members: { ip: string; mac: string }[];
-  } | null;
+  export type Device = DiscoveredDevice;
 
   let { master, devices = [] }: { master: Device; devices: Device[] } = $props();
 

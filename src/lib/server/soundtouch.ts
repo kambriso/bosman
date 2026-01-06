@@ -1,5 +1,16 @@
 import SSDP from 'node-ssdp';
 import { XMLParser } from 'fast-xml-parser';
+import type { 
+  DiscoveredDevice, 
+  NowPlayingInfo, 
+  VolumeInfo, 
+  Preset, 
+  ZoneInfo 
+} from '$lib/utils/boseShared';
+import { 
+  parseNowPlayingXml as sharedParseNowPlayingXml, 
+  parseVolumeXml as sharedParseVolumeXml 
+} from '$lib/utils/boseShared';
 
 const { Client: SSDPClient } = SSDP;
 const parser = new XMLParser({
@@ -8,53 +19,10 @@ const parser = new XMLParser({
   removeNSPrefix: true
 });
 
-export type DiscoveredDevice = {
-  ip: string;
-  name?: string;
-  deviceID?: string;
-  type?: string;
-  mac?: string;
-};
-
-export type ZoneInfo = {
-  master: string; // master MAC
-  members: { ip: string; mac: string }[]; // includes master as first element typically
-};
-
 export type MediaServerBrief = {
   id: string; // UDN/user id without 'uuid:'
   friendlyName: string;
 };
-
-export type NowPlayingInfo = {
-  source: string;
-  sourceAccount?: string;
-  track?: string;
-  artist?: string;
-  album?: string;
-  stationName?: string;
-  art?: string;
-  artStatus?: string;
-  playStatus?: string;
-  description?: string;
-  itemName?: string;
-  location?: string;
-  isPresetable?: boolean;
-};
-
-export type VolumeInfo = {
-  target: number;
-  actual: number;
-  mute: boolean;
-};
-
-export interface Preset {
-  id: number;
-  itemName: string;
-  source: string;
-  location: string;
-  sourceAccount?: string;
-}
 
 function isIPv6(host: string) {
   return host.includes(':');
@@ -230,56 +198,26 @@ function parseZoneXml(xml: string): ZoneInfo | null {
 export async function getNowPlaying(ip: string): Promise<NowPlayingInfo | null> {
   try {
     const xml = await httpGet(ip, '/now_playing');
-    return parseNowPlayingXml(xml);
+    return sharedParseNowPlayingXml(xml);
   } catch (e) {
     console.error(`getNowPlaying failed for ${ip}:`, e);
     return null;
   }
 }
 
-function parseNowPlayingXml(xml: string): NowPlayingInfo | null {
-  const obj = parser.parse(xml);
-  const np = obj?.nowPlaying;
-  if (!np) return null;
-
-  return {
-    source: np.source,
-    sourceAccount: np.sourceAccount,
-    track: np.track,
-    artist: np.artist,
-    album: np.album,
-    stationName: np.stationName,
-    art: typeof np.art === 'string' ? np.art : np.art?.['#text'],
-    artStatus: np.art?.artImageStatus,
-    playStatus: np.playStatus,
-    description: np.description,
-    itemName: np.ContentItem?.itemName,
-    location: np.ContentItem?.location,
-    isPresetable: np.ContentItem?.isPresetable === 'true' || np.ContentItem?.isPresetable === true
-  };
-}
+export const parseNowPlayingXml = sharedParseNowPlayingXml;
 
 export async function getVolume(ip: string): Promise<VolumeInfo | null> {
   try {
     const xml = await httpGet(ip, '/volume');
-    return parseVolumeXml(xml);
+    return sharedParseVolumeXml(xml);
   } catch (e) {
     console.error(`getVolume failed for ${ip}:`, e);
     return null;
   }
 }
 
-function parseVolumeXml(xml: string): VolumeInfo | null {
-  const obj = parser.parse(xml);
-  const v = obj?.volume;
-  if (!v) return null;
-
-  return {
-    target: parseInt(v.targetvolume, 10),
-    actual: parseInt(v.actualvolume, 10),
-    mute: v.muteenabled === 'true' || v.muteenabled === true
-  };
-}
+export const parseVolumeXml = sharedParseVolumeXml;
 
 export async function getPresets(ip: string): Promise<Preset[]> {
   try {

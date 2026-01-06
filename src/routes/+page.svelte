@@ -1,36 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem, Range } from 'flowbite-svelte';
   import ZoneManager from '$lib/components/ZoneManager.svelte';
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
-
-  type NowPlayingInfo = {
-    source: string;
-    sourceAccount?: string;
-    track?: string;
-    artist?: string;
-    album?: string;
-    stationName?: string;
-    art?: string;
-    playStatus?: string;
-    itemName?: string;
-    location?: string;
-    isPresetable?: boolean;
-  };
-
-  type VolumeInfo = {
-    target: number;
-    actual: number;
-    mute: boolean;
-  };
-
-  type Preset = {
-    id: number;
-    itemName: string;
-    source: string;
-    location: string;
-    sourceAccount?: string;
-  };
+  import { BoseWebSocketClient } from '$lib/utils/boseWebSocket';
+  import type { NowPlayingInfo, VolumeInfo, Preset, ZoneInfo } from '$lib/utils/boseShared';
 
   type Device = {
     name: string;
@@ -43,15 +17,12 @@
     presets?: Preset[] | null;
   };
 
-  type ZoneInfo = {
-    master: string; // master MAC
-    members: { ip: string; mac: string }[];
-  } | null;
-
   let devices = $state<Device[]>([]);
   let loading = $state(false);
   let error = $state<string | null>(null);
   let powering = $state<Record<string, boolean>>({});
+  let wsClients = new Map<string, BoseWebSocketClient>();
+  let pollingIntervals = new Map<string, any>();
 
   // Zone functionality moved into ZoneManager component
 
@@ -108,16 +79,50 @@
   async function discover() {
     loading = true;
     error = null;
+    
+    // Cleanup old WS clients and polling
+    wsClients.forEach(client => client.disconnect());
+    wsClients.clear();
+    pollingIntervals.forEach(interval => clearInterval(interval));
+    pollingIntervals.clear();
+
     devices = [];
     try {
       const res = await fetch('/api/devices');
       if (!res.ok) throw new Error(`Discovery failed: ${res.status}`);
       const data = await res.json();
       devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null, volume: null, presets: [] }));
-      // Zone availability is managed inside the ZoneManager component
       
-      // Fetch nowPlaying, volume and presets for all devices
-      await Promise.all(devices.flatMap(d => [updateNowPlaying(d), updateVolume(d), updatePresets(d)]));
+      // Setup WS clients for each device
+      devices.forEach(d => {
+        const client = new BoseWebSocketClient(d.ip, (update) => {
+          const index = devices.findIndex(dev => dev.ip === d.ip);
+          if (index !== -1) {
+            if (update.nowPlaying) devices[index].nowPlaying = update.nowPlaying;
+            if (update.volume) devices[index].volume = update.volume;
+            if (update.presetsChanged) updatePresets(devices[index]);
+          }
+        }, (connected) => {
+          if (connected) {
+            stopPolling(d.ip);
+          } else {
+            console.log(`WebSocket status for ${d.ip}: disconnected. Starting/keeping polling.`);
+            startPolling(d);
+          }
+        });
+        client.connect();
+        wsClients.set(d.ip, client);
+        
+        // Initially, if not connected (which it won't be yet), we might want to start polling
+        // but client.connect() is async-ish. The callback will handle it.
+      });
+
+      // Fetch initial state for all devices sequentially to avoid burst of requests
+      for (const d of devices) {
+        await updateNowPlaying(d);
+        await updateVolume(d);
+        // Presets are fetched lazily when needed or via WS notification
+      }
     } catch (e: any) {
       error = e?.message ?? 'Unknown error';
     } finally {
@@ -167,6 +172,25 @@
       }
     } catch (e) {
       console.error(`Failed to update presets for ${d.ip}`, e);
+    }
+  }
+
+  function startPolling(d: Device) {
+    if (pollingIntervals.has(d.ip)) return;
+    console.log(`Starting fallback polling for ${d.ip}`);
+    // Poll every 60 seconds as a fallback
+    const interval = setInterval(() => {
+      updateNowPlaying(d);
+      updateVolume(d);
+    }, 60000);
+    pollingIntervals.set(d.ip, interval);
+  }
+
+  function stopPolling(ip: string) {
+    if (pollingIntervals.has(ip)) {
+      console.log(`Stopping fallback polling for ${ip}`);
+      clearInterval(pollingIntervals.get(ip));
+      pollingIntervals.delete(ip);
     }
   }
 
@@ -283,15 +307,15 @@
 
   onMount(() => {
     discover();
-    const interval = setInterval(() => {
-      if (!loading) {
-        devices.forEach(d => {
-          updateNowPlaying(d);
-          updateVolume(d);
-        });
-      }
-    }, 5000);
-    return () => clearInterval(interval);
+    return () => {
+      wsClients.forEach(client => client.disconnect());
+      pollingIntervals.forEach(interval => clearInterval(interval));
+    };
+  });
+
+  onDestroy(() => {
+    wsClients.forEach(client => client.disconnect());
+    pollingIntervals.forEach(interval => clearInterval(interval));
   });
 
   // Media-Server-UI ist in eine eigene Geräte-Tab-Komponente ausgelagert
@@ -333,7 +357,7 @@
           {#if devices.length > 0}
             <Accordion>
               {#each devices as d}
-                <AccordionItem>
+                <AccordionItem onopen={() => { if (!d.presets || d.presets.length === 0) updatePresets(d); }}>
                   {#snippet header()}
                     <div class="flex w-full items-center justify-between gap-3">
                       <div class="flex items-center gap-3">
