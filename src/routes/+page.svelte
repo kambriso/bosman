@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem } from 'flowbite-svelte';
+  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem, Range } from 'flowbite-svelte';
   import ZoneManager from '$lib/components/ZoneManager.svelte';
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
 
@@ -15,6 +15,12 @@
     itemName?: string;
   };
 
+  type VolumeInfo = {
+    target: number;
+    actual: number;
+    mute: boolean;
+  };
+
   type Device = {
     name: string;
     ip: string;
@@ -22,6 +28,7 @@
     type?: string;
     deviceID?: string;
     nowPlaying?: NowPlayingInfo | null;
+    volume?: VolumeInfo | null;
   };
 
   type ZoneInfo = {
@@ -94,11 +101,11 @@
       const res = await fetch('/api/devices');
       if (!res.ok) throw new Error(`Discovery failed: ${res.status}`);
       const data = await res.json();
-      devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null }));
+      devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null, volume: null }));
       // Zone availability is managed inside the ZoneManager component
       
-      // Fetch nowPlaying for all devices
-      await Promise.all(devices.map(updateNowPlaying));
+      // Fetch nowPlaying and volume for all devices
+      await Promise.all(devices.flatMap(d => [updateNowPlaying(d), updateVolume(d)]));
     } catch (e: any) {
       error = e?.message ?? 'Unknown error';
     } finally {
@@ -118,6 +125,41 @@
       }
     } catch (e) {
       console.error(`Failed to update nowPlaying for ${d.ip}`, e);
+    }
+  }
+
+  async function updateVolume(d: Device) {
+    try {
+      const res = await fetch(`/api/volume/${encodeURIComponent(d.ip)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const index = devices.findIndex(dev => dev.ip === d.ip);
+        if (index !== -1) {
+          devices[index].volume = data.volume;
+        }
+      }
+    } catch (e) {
+      console.error(`Failed to update volume for ${d.ip}`, e);
+    }
+  }
+
+  async function setDeviceVolume(d: Device, volume: number) {
+    try {
+      const res = await fetch(`/api/volume/${encodeURIComponent(d.ip)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ volume })
+      });
+      if (res.ok) {
+        // Optimistically update
+        const index = devices.findIndex(dev => dev.ip === d.ip);
+        if (index !== -1 && devices[index].volume) {
+          devices[index].volume!.target = volume;
+          devices[index].volume!.actual = volume;
+        }
+      }
+    } catch (e) {
+      console.error(`Failed to set volume for ${d.ip}`, e);
     }
   }
 
@@ -152,7 +194,10 @@
     discover();
     const interval = setInterval(() => {
       if (!loading) {
-        devices.forEach(updateNowPlaying);
+        devices.forEach(d => {
+          updateNowPlaying(d);
+          updateVolume(d);
+        });
       }
     }, 5000);
     return () => clearInterval(interval);
@@ -230,6 +275,25 @@
                           {/if}
                           {#if d.mac}
                             <p>MAC: {d.mac}</p>
+                          {/if}
+
+                          {#if d.volume}
+                            <div class="mt-4 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
+                              <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-semibold text-gray-500 uppercase">Volume</span>
+                                <span class="text-sm font-bold">{d.volume.actual}%</span>
+                              </div>
+                              <Range
+                                id={`volume-${d.ip}`}
+                                min="0"
+                                max="100"
+                                value={d.volume.target}
+                                onchange={(e) => {
+                                  const val = parseInt(e.target.value, 10);
+                                  setDeviceVolume(d, val);
+                                }}
+                              />
+                            </div>
                           {/if}
                         </div>
                         

@@ -40,6 +40,12 @@ export type NowPlayingInfo = {
   itemName?: string;
 };
 
+export type VolumeInfo = {
+  target: number;
+  actual: number;
+  mute: boolean;
+};
+
 function isIPv6(host: string) {
   return host.includes(':');
 }
@@ -221,6 +227,33 @@ function parseNowPlayingXml(xml: string): NowPlayingInfo | null {
     description: np.description,
     itemName: np.ContentItem?.itemName
   };
+}
+
+export async function getVolume(ip: string): Promise<VolumeInfo | null> {
+  try {
+    const xml = await httpGet(ip, '/volume');
+    return parseVolumeXml(xml);
+  } catch (e) {
+    console.error(`getVolume failed for ${ip}:`, e);
+    return null;
+  }
+}
+
+function parseVolumeXml(xml: string): VolumeInfo | null {
+  const obj = parser.parse(xml);
+  const v = obj?.volume;
+  if (!v) return null;
+
+  return {
+    target: parseInt(v.targetvolume, 10),
+    actual: parseInt(v.actualvolume, 10),
+    mute: v.muteenabled === 'true' || v.muteenabled === true
+  };
+}
+
+export async function setVolume(ip: string, volume: number): Promise<void> {
+  const body = `<volume>${volume}</volume>`;
+  await httpPost(ip, '/volume', body);
 }
 
 async function httpGet(ip: string, path: string, timeoutMs = 4000): Promise<string> {
