@@ -26,6 +26,20 @@ export type MediaServerBrief = {
   friendlyName: string;
 };
 
+export type NowPlayingInfo = {
+  source: string;
+  sourceAccount?: string;
+  track?: string;
+  artist?: string;
+  album?: string;
+  stationName?: string;
+  art?: string;
+  artStatus?: string;
+  playStatus?: string;
+  description?: string;
+  itemName?: string;
+};
+
 function isIPv6(host: string) {
   return host.includes(':');
 }
@@ -177,6 +191,36 @@ function parseZoneXml(xml: string): ZoneInfo | null {
   }
 
   return { master, members };
+}
+
+export async function getNowPlaying(ip: string): Promise<NowPlayingInfo | null> {
+  try {
+    const xml = await httpGet(ip, '/now_playing');
+    return parseNowPlayingXml(xml);
+  } catch (e) {
+    console.error(`getNowPlaying failed for ${ip}:`, e);
+    return null;
+  }
+}
+
+function parseNowPlayingXml(xml: string): NowPlayingInfo | null {
+  const obj = parser.parse(xml);
+  const np = obj?.nowPlaying;
+  if (!np) return null;
+
+  return {
+    source: np.source,
+    sourceAccount: np.sourceAccount,
+    track: np.track,
+    artist: np.artist,
+    album: np.album,
+    stationName: np.stationName,
+    art: typeof np.art === 'string' ? np.art : np.art?.['#text'],
+    artStatus: np.art?.artImageStatus,
+    playStatus: np.playStatus,
+    description: np.description,
+    itemName: np.ContentItem?.itemName
+  };
 }
 
 async function httpGet(ip: string, path: string, timeoutMs = 4000): Promise<string> {

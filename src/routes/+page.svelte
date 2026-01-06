@@ -4,12 +4,24 @@
   import ZoneManager from '$lib/components/ZoneManager.svelte';
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
 
+  type NowPlayingInfo = {
+    source: string;
+    track?: string;
+    artist?: string;
+    album?: string;
+    stationName?: string;
+    art?: string;
+    playStatus?: string;
+    itemName?: string;
+  };
+
   type Device = {
     name: string;
     ip: string;
     mac?: string;
     type?: string;
     deviceID?: string;
+    nowPlaying?: NowPlayingInfo | null;
   };
 
   type ZoneInfo = {
@@ -82,12 +94,30 @@
       const res = await fetch('/api/devices');
       if (!res.ok) throw new Error(`Discovery failed: ${res.status}`);
       const data = await res.json();
-      devices = data.devices ?? [];
+      devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null }));
       // Zone availability is managed inside the ZoneManager component
+      
+      // Fetch nowPlaying for all devices
+      await Promise.all(devices.map(updateNowPlaying));
     } catch (e: any) {
       error = e?.message ?? 'Unknown error';
     } finally {
       loading = false;
+    }
+  }
+
+  async function updateNowPlaying(d: Device) {
+    try {
+      const res = await fetch(`/api/nowplaying/${encodeURIComponent(d.ip)}`);
+      if (res.ok) {
+        const data = await res.json();
+        const index = devices.findIndex(dev => dev.ip === d.ip);
+        if (index !== -1) {
+          devices[index].nowPlaying = data.nowPlaying;
+        }
+      }
+    } catch (e) {
+      console.error(`Failed to update nowPlaying for ${d.ip}`, e);
     }
   }
 
@@ -120,6 +150,12 @@
 
   onMount(() => {
     discover();
+    const interval = setInterval(() => {
+      if (!loading) {
+        devices.forEach(updateNowPlaying);
+      }
+    }, 5000);
+    return () => clearInterval(interval);
   });
 
   // Media-Server-UI ist in eine eigene Geräte-Tab-Komponente ausgelagert
@@ -169,6 +205,11 @@
                           <img src={getDeviceImage(d)} alt={`Image of ${d.type || d.name || 'SoundTouch'}`} class="h-8 w-8 shrink-0 object-contain" />
                         {/if}
                         <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
+                        {#if d.nowPlaying && d.nowPlaying.track}
+                          <span class="text-xs text-gray-500 italic truncate max-w-xs">
+                            — {d.nowPlaying.track} {d.nowPlaying.artist ? `by ${d.nowPlaying.artist}` : ''}
+                          </span>
+                        {/if}
                       </div>
                       <Button color="red" size="xs" outline onclick={() => power(d)} disabled={powering[d.ip]} aria-label="Power">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
@@ -180,14 +221,44 @@
                   {/snippet}
                   <Tabs>
                     <TabItem open title="Overview">
-                      <div class="mt-2 space-y-2 text-gray-600">
-                        <p>Type: {d.type || 'SoundTouch'}</p>
-                        <p>IP: {d.ip}</p>
-                        {#if d.deviceID}
-                          <p>Device ID: {d.deviceID}</p>
-                        {/if}
-                        {#if d.mac}
-                          <p>MAC: {d.mac}</p>
+                      <div class="mt-2 flex flex-col md:flex-row gap-6">
+                        <div class="space-y-2 text-gray-600 flex-1">
+                          <p>Type: {d.type || 'SoundTouch'}</p>
+                          <p>IP: {d.ip}</p>
+                          {#if d.deviceID}
+                            <p>Device ID: {d.deviceID}</p>
+                          {/if}
+                          {#if d.mac}
+                            <p>MAC: {d.mac}</p>
+                          {/if}
+                        </div>
+                        
+                        {#if d.nowPlaying && d.nowPlaying.source !== 'STANDBY'}
+                          <div class="flex-1 bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
+                            <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Now Playing</h4>
+                            <div class="flex gap-4">
+                              {#if d.nowPlaying.art}
+                                <img src={d.nowPlaying.art} alt="Album Art" class="h-20 w-20 rounded shadow-sm object-cover" />
+                              {/if}
+                              <div class="flex-1 min-w-0">
+                                <p class="font-bold text-gray-900 truncate">{d.nowPlaying.track || d.nowPlaying.itemName || 'Unknown Track'}</p>
+                                <p class="text-gray-600 truncate">{d.nowPlaying.artist || d.nowPlaying.stationName || ''}</p>
+                                {#if d.nowPlaying.album}
+                                  <p class="text-xs text-gray-500 truncate">{d.nowPlaying.album}</p>
+                                {/if}
+                                <div class="mt-2 flex items-center gap-2">
+                                  <span class="px-2 py-0.5 bg-blue-100 text-blue-800 text-[10px] font-medium rounded uppercase">{d.nowPlaying.source}</span>
+                                  {#if d.nowPlaying.playStatus}
+                                    <span class="text-xs text-gray-400 font-medium uppercase">{d.nowPlaying.playStatus.replace('_STATE', '')}</span>
+                                  {/if}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        {:else if d.nowPlaying && d.nowPlaying.source === 'STANDBY'}
+                           <div class="flex-1 bg-gray-100 p-4 rounded-lg border border-gray-200 border-dashed flex items-center justify-center text-gray-400 italic">
+                             Standby
+                           </div>
                         {/if}
                       </div>
                     </TabItem>
