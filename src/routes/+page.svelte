@@ -6,6 +6,7 @@
 
   type NowPlayingInfo = {
     source: string;
+    sourceAccount?: string;
     track?: string;
     artist?: string;
     album?: string;
@@ -13,6 +14,8 @@
     art?: string;
     playStatus?: string;
     itemName?: string;
+    location?: string;
+    isPresetable?: boolean;
   };
 
   type VolumeInfo = {
@@ -221,6 +224,24 @@
     }
   }
 
+  async function storeCurrentAsPreset(d: Device, presetId: number) {
+    if (!d.nowPlaying) return;
+    try {
+      const res = await fetch(`/api/presets/${encodeURIComponent(d.ip)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: presetId, item: d.nowPlaying })
+      });
+      if (!res.ok) {
+        const msg = await res.text().catch(() => '');
+        throw new Error(`Store preset failed: ${res.status} ${msg}`);
+      }
+      await updatePresets(d);
+    } catch (e) {
+      console.error(`Failed to store preset ${presetId} for ${d.ip}`, e);
+    }
+  }
+
   async function play(d: Device) {
     try {
       await fetch(`/api/play/${encodeURIComponent(d.ip)}`, { method: 'POST' });
@@ -426,6 +447,25 @@
                                     </svg>
                                   </Button>
                                 </div>
+
+                                {#if d.nowPlaying.isPresetable}
+                                  <div class="mt-4 pt-4 border-t border-gray-100">
+                                    <span class="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Als Preset speichern</span>
+                                    <div class="flex gap-1">
+                                      {#each [1, 2, 3, 4, 5, 6] as id}
+                                        <Button
+                                          size="xs"
+                                          color="light"
+                                          class="px-2"
+                                          onclick={() => storeCurrentAsPreset(d, id)}
+                                          title={`Auf Preset ${id} speichern`}
+                                        >
+                                          {id}
+                                        </Button>
+                                      {/each}
+                                    </div>
+                                  </div>
+                                {/if}
                               </div>
                             </div>
                           </div>

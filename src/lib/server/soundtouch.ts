@@ -38,6 +38,8 @@ export type NowPlayingInfo = {
   playStatus?: string;
   description?: string;
   itemName?: string;
+  location?: string;
+  isPresetable?: boolean;
 };
 
 export type VolumeInfo = {
@@ -251,7 +253,9 @@ function parseNowPlayingXml(xml: string): NowPlayingInfo | null {
     artStatus: np.art?.artImageStatus,
     playStatus: np.playStatus,
     description: np.description,
-    itemName: np.ContentItem?.itemName
+    itemName: np.ContentItem?.itemName,
+    location: np.ContentItem?.location,
+    isPresetable: np.ContentItem?.isPresetable === 'true' || np.ContentItem?.isPresetable === true
   };
 }
 
@@ -300,6 +304,19 @@ function parsePresetsXml(xml: string): Preset[] {
     location: p.ContentItem?.location || '',
     sourceAccount: p.ContentItem?.sourceAccount
   }));
+}
+
+export async function storePreset(ip: string, id: number, item: NowPlayingInfo): Promise<void> {
+  const sourceAccount = ` sourceAccount="${escapeXml(item.sourceAccount || '')}"`;
+  const location = item.location ? ` location="${escapeXml(item.location)}"` : '';
+  const isPresetable = item.isPresetable !== false ? 'true' : 'false';
+  const itemName = escapeXml(item.itemName || item.stationName || item.track || '');
+
+  // According to dlna.http and user feedback, the endpoint is /storePreset
+  // and the body contains the <preset> tag.
+  const body = `<preset id="${id}"><ContentItem source="${item.source}"${sourceAccount}${location} isPresetable="${isPresetable}"><itemName>${itemName}</itemName></ContentItem></preset>`;
+
+  await httpPost(ip, '/storePreset', body);
 }
 
 export async function setVolume(ip: string, volume: number): Promise<void> {
