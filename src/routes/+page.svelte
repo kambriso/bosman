@@ -582,8 +582,9 @@
                   <Thumbnails 
                     images={carouselImages} 
                     bind:index={selectedDeviceIndex} 
-                    class="gap-3 px-2 overflow-x-auto hide-scrollbar"
-                    imgClass="h-14 w-14 object-contain p-1 bg-white dark:bg-gray-800 rounded-lg border-2 border-gray-200 dark:border-gray-700 cursor-pointer transition-all data-[active=true]:border-blue-600 data-[active=true]:ring-2 data-[active=true]:ring-blue-600/20 shadow-sm"
+                    activeThumbnailClass="border-blue-600 ring-2 ring-blue-600/20"
+                    class="gap-3 px-2 overflow-x-auto hide-scrollbar bg-transparent"
+                    imgClass="h-14 w-14 object-contain p-1 bg-white dark:bg-gray-800 rounded-lg border-2 border-gray-200 dark:border-gray-700 cursor-pointer transition-all shadow-sm"
                   />
                 </div>
               {/if}

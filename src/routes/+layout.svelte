@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DarkMode } from 'flowbite-svelte';
   import "../app.css";
 </script>
 
@@ -6,5 +7,9 @@
   <title>BosMan — Bose Manager</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
 </svelte:head>
+
+<div class="hidden">
+  <DarkMode />
+</div>
 
 <slot />
