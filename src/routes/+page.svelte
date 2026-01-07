@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem, Range } from 'flowbite-svelte';
+  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem, Range, Badge, Carousel, Thumbnails, ButtonGroup } from 'flowbite-svelte';
   import ZoneManager from '$lib/components/ZoneManager.svelte';
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
+  import BottomNav from '$lib/components/BottomNav.svelte';
   import { BoseWebSocketClient } from '$lib/utils/boseWebSocket';
   import type { NowPlayingInfo, VolumeInfo, Preset, ZoneInfo } from '$lib/utils/boseShared';
 
@@ -12,17 +13,48 @@
     mac?: string;
     type?: string;
     deviceID?: string;
+    softwareVersion?: string;
+    serialNumber?: string;
+    macAddresses?: string[];
     nowPlaying?: NowPlayingInfo | null;
     volume?: VolumeInfo | null;
     presets?: Preset[] | null;
   };
 
   let devices = $state<Device[]>([]);
+  let selectedDeviceIndex = $state(0);
   let loading = $state(false);
   let error = $state<string | null>(null);
   let powering = $state<Record<string, boolean>>({});
   let wsClients = new Map<string, BoseWebSocketClient>();
   let pollingIntervals = new Map<string, any>();
+  let activeTab = $state('devices');
+  let selectedDevice = $derived(devices[selectedDeviceIndex]);
+  let zoneManagerInstances = $state<Record<string, any>>({});
+  let mediaServerTabs = $state<Record<string, any>>({});
+
+  let carouselImages = $derived(
+    devices.map((d) => ({
+      alt: d.name,
+      src: d.nowPlaying?.art || getDeviceImage(d) || '/favicon.png', // Fallback image
+      title: d.name,
+      name: d.name // Extra property for potential custom rendering if needed
+    }))
+  );
+
+  function handleTabChange(tab: string) {
+    activeTab = tab;
+    if (!selectedDevice) return;
+    
+    const d = selectedDevice;
+    if (tab === 'zones') {
+       zoneManagerInstances[d.ip]?.loadZone?.();
+    }
+    if (tab === 'media' || tab === 'devices') {
+       if (tab === 'media') mediaServerTabs[d.ip]?.loadMediaServers?.();
+       if (!d.presets || d.presets.length === 0) updatePresets(d);
+    }
+  }
 
   // Zone functionality moved into ZoneManager component
 
@@ -79,6 +111,7 @@
   async function discover() {
     loading = true;
     error = null;
+    selectedDeviceIndex = 0; // Reset index on new discovery
     
     // Cleanup old WS clients and polling
     wsClients.forEach(client => client.disconnect());
@@ -121,7 +154,7 @@
       for (const d of devices) {
         await updateNowPlaying(d);
         await updateVolume(d);
-        // Presets are fetched lazily when needed or via WS notification
+        await updatePresets(d);
       }
     } catch (e: any) {
       error = e?.message ?? 'Unknown error';
@@ -261,8 +294,10 @@
         throw new Error(`Store preset failed: ${res.status} ${msg}`);
       }
       await updatePresets(d);
-    } catch (e) {
+      alert(`Preset ${presetId} erfolgreich gespeichert.`);
+    } catch (e: any) {
       console.error(`Failed to store preset ${presetId} for ${d.ip}`, e);
+      alert(`Fehler beim Speichern von Preset ${presetId}: ${e.message}`);
     }
   }
 
@@ -318,207 +353,371 @@
     pollingIntervals.forEach(interval => clearInterval(interval));
   });
 
+  function handleScroll(e: Event) {
+    // This is no longer needed with the Carousel component
+  }
+
   // Media-Server-UI ist in eine eigene Geräte-Tab-Komponente ausgelagert
 </script>
 
-<div class="min-h-screen bg-gray-50 text-gray-900">
-  <div class="mx-auto max-w-5xl p-6">
-    <h1 class="text-2xl font-bold">BosMan</h1>
-
-    <Tabs class="mt-4">
-      <TabItem open title="Geräte">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xl font-semibold">Bose SoundTouch Devices</h2>
-          <Button color="blue" onclick={discover} outline disabled={loading}>
-            {#if loading}
-              <Spinner size="6" class="mr-2" /> Scanning...
-            {:else}
-              Discover Devices
-            {/if}
-          </Button>
-        </div>
-
-        {#if error}
-          <div class="mt-4">
-            <Alert color="red">{error}</Alert>
-          </div>
-        {/if}
-
-        <div class="mt-6">
-          {#if loading && devices.length === 0}
-            <Card>
-              <div class="flex items-center">
-                <Spinner size="8" class="mr-3" />
-                <div>Searching your local network for Bose SoundTouch devices...</div>
-              </div>
-            </Card>
+<div class="min-h-screen bg-gray-50 text-gray-900 pb-20 dark:bg-gray-900 dark:text-gray-100">
+  <div class="mx-auto max-w-5xl p-4">
+    <header class="mb-4 flex items-center justify-between">
+      <h1 class="text-2xl font-bold">BosMan</h1>
+      {#if activeTab === 'info'}
+        <Button size="xs" color="blue" onclick={discover} outline disabled={loading}>
+          {#if loading}
+            <Spinner size="3" class="mr-1" />
+          {:else}
+            Scan
           {/if}
+        </Button>
+      {/if}
+    </header>
 
-          {#if devices.length > 0}
-            <Accordion>
-              {#each devices as d}
-                <AccordionItem onopen={() => { if (!d.presets || d.presets.length === 0) updatePresets(d); }}>
-                  {#snippet header()}
-                    <div class="flex w-full items-center justify-between gap-3">
-                      <div class="flex items-center gap-3">
-                        <Button color={d.nowPlaying && d.nowPlaying.source !== 'STANDBY' ? 'green' : 'red'} size="xs" outline onclick={(e) => { e.stopPropagation(); power(d); }} disabled={powering[d.ip]} aria-label="Power">
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-                            <path d="M12 3v9" />
-                            <path d="M18.364 5.636a9 9 0 11-12.728 0" />
-                          </svg>
-                        </Button>
-                        {#if getDeviceImage(d)}
-                          <img src={getDeviceImage(d)} alt={`Image of ${d.type || d.name || 'SoundTouch'}`} class="h-8 w-8 shrink-0 object-contain" />
-                        {/if}
-                        <span>{`${d.name || 'Unknown Device'} — ${d.ip}`}</span>
-                        {#if d.nowPlaying && d.nowPlaying.track}
-                          <span class="text-xs text-gray-500 italic truncate max-w-xs">
-                            — {d.nowPlaying.track} {d.nowPlaying.artist ? `by ${d.nowPlaying.artist}` : ''}
+    {#if error}
+      <div class="mb-4">
+        <Alert color="red" dismissable>{error}</Alert>
+      </div>
+    {/if}
+
+    <main>
+      {#if activeTab === 'devices'}
+        <section id="devices">
+          {#if loading && devices.length === 0}
+            <div class="flex flex-col items-center justify-center p-10 text-center">
+              <Spinner size="10" />
+              <p class="mt-4 text-gray-500">Suche nach Geräten...</p>
+            </div>
+          {:else if devices.length === 0}
+            <div class="mt-10 text-center text-gray-600 dark:text-gray-400">
+              Keine Geräte gefunden.
+              <Button size="sm" class="mt-4" onclick={discover}>Erneut suchen</Button>
+            </div>
+          {:else}
+            <div class="space-y-4">
+              <!-- Preset Selection -->
+              {#if selectedDevice}
+                <div class="flex flex-col gap-1">
+                  <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Presets</span>
+                  <div class="grid grid-cols-1 gap-2 px-1">
+                    <div class="grid grid-cols-3 gap-2">
+                      {#each Array(3) as _, i}
+                        {@const presetId = i + 1}
+                        {@const preset = selectedDevice.presets?.find(p => p.id === presetId)}
+                        <button 
+                          class="relative flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95 rounded-lg border shadow-sm {preset ? 'bg-blue-600 border-blue-700 text-white' : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400'}"
+                          onclick={() => {
+                            if (!selectedDevice.presets || selectedDevice.presets.length === 0) updatePresets(selectedDevice).then(() => selectPreset(selectedDevice, presetId));
+                            else selectPreset(selectedDevice, presetId);
+                          }}
+                        >
+                          <span class="absolute -top-1.5 -right-1.5 flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shadow-sm {preset ? 'bg-white text-blue-600' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'}">
+                            {presetId}
                           </span>
-                        {/if}
-                      </div>
+                          <span class="text-xs truncate w-full text-center font-bold">
+                            {preset?.itemName || 'Leer'}
+                          </span>
+                        </button>
+                      {/each}
                     </div>
-                  {/snippet}
-                  <Tabs>
-                    <TabItem open title="Overview">
-                      <div class="mt-2 flex flex-col md:flex-row gap-6">
-                        <div class="space-y-2 text-gray-600 flex-1">
-                          <p>Type: {d.type || 'SoundTouch'}</p>
-                          <p>IP: {d.ip}</p>
-                          {#if d.deviceID}
-                            <p>Device ID: {d.deviceID}</p>
-                          {/if}
-                          {#if d.mac}
-                            <p>MAC: {d.mac}</p>
-                          {/if}
+                    <div class="grid grid-cols-3 gap-2">
+                      {#each Array(3) as _, i}
+                        {@const presetId = i + 4}
+                        {@const preset = selectedDevice.presets?.find(p => p.id === presetId)}
+                        <button 
+                          class="relative flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95 rounded-lg border shadow-sm {preset ? 'bg-blue-600 border-blue-700 text-white' : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400'}"
+                          onclick={() => {
+                            if (!selectedDevice.presets || selectedDevice.presets.length === 0) updatePresets(selectedDevice).then(() => selectPreset(selectedDevice, presetId));
+                            else selectPreset(selectedDevice, presetId);
+                          }}
+                        >
+                          <span class="absolute -top-1.5 -right-1.5 flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shadow-sm {preset ? 'bg-white text-blue-600' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'}">
+                            {presetId}
+                          </span>
+                          <span class="text-xs truncate w-full text-center font-bold">
+                            {preset?.itemName || 'Leer'}
+                          </span>
+                        </button>
+                      {/each}
+                    </div>
+                  </div>
+                </div>
+              {/if}
 
-                          {#if d.volume}
-                            <div class="mt-4 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
-                              <div class="flex items-center justify-between mb-2">
-                                <span class="text-sm font-semibold text-gray-500 uppercase">Volume</span>
-                                <span class="text-sm font-bold">{d.volume.actual}%</span>
-                              </div>
-                              <Range
-                                id={`volume-${d.ip}`}
-                                min="0"
-                                max="100"
-                                value={d.volume.target}
-                                onchange={(e) => {
-                                  // @ts-ignore
-                                  const val = parseInt(e.target.value, 10);
-                                  setDeviceVolume(d, val);
-                                }}
-                              />
-                            </div>
-                          {/if}
-
-                          {#if d.presets && d.presets.length > 0}
-                            <div class="mt-4 p-3 bg-white rounded-lg border border-gray-200 shadow-sm">
-                              <span class="text-sm font-semibold text-gray-500 uppercase block mb-2">Presets</span>
-                              <div class="grid grid-cols-3 gap-2">
-                                {#each [1, 2, 3, 4, 5, 6] as id}
-                                  {@const preset = d.presets.find(p => p.id === id)}
-                                  <Button
-                                    size="xs"
-                                    color={preset ? 'blue' : 'light'}
-                                    outline={!preset}
-                                    class="truncate"
-                                    onclick={() => selectPreset(d, id)}
-                                    title={preset?.itemName || `Preset ${id}`}
-                                  >
-                                    {id}
-                                  </Button>
-                                {/each}
-                              </div>
-                            </div>
-                          {/if}
-                        </div>
-                        
-                        {#if d.nowPlaying && d.nowPlaying.source !== 'STANDBY'}
-                          <div class="flex-1 bg-white p-4 rounded-lg border border-gray-200 shadow-sm">
-                            <h4 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2">Now Playing</h4>
-                            <div class="flex gap-4">
-                              {#if d.nowPlaying.art}
-                                <img src={d.nowPlaying.art} alt="Album Art" class="h-20 w-20 rounded shadow-sm object-cover" />
-                              {/if}
-                              <div class="flex-1 min-w-0">
-                                <p class="font-bold text-gray-900 truncate">{d.nowPlaying.track || d.nowPlaying.itemName || 'Unknown Track'}</p>
-                                <p class="text-gray-600 truncate">{d.nowPlaying.artist || d.nowPlaying.stationName || ''}</p>
-                                {#if d.nowPlaying.album}
-                                  <p class="text-xs text-gray-500 truncate">{d.nowPlaying.album}</p>
-                                {/if}
-                                <div class="mt-2 flex items-center gap-2">
-                                  <span class="px-2 py-0.5 bg-blue-100 text-blue-800 text-[10px] font-medium rounded uppercase">{d.nowPlaying.source}</span>
-                                  {#if d.nowPlaying.playStatus}
-                                    <span class="text-xs text-gray-400 font-medium uppercase">{d.nowPlaying.playStatus.replace('_STATE', '')}</span>
-                                  {/if}
+              <div class="rounded-xl overflow-hidden shadow-lg bg-white dark:bg-gray-800 border dark:border-gray-700">
+                <Carousel 
+                  images={carouselImages} 
+                  bind:index={selectedDeviceIndex} 
+                  showIndicators={false}
+                  showControls={devices.length > 1}
+                  class="h-72 sm:h-96"
+                >
+                  {#snippet slide({ index })}
+                    {@const d = devices[index]}
+                    <div class="flex flex-col h-full w-full p-4 items-center justify-center relative">
+                      {#if d.nowPlaying && d.nowPlaying.source !== 'STANDBY'}
+                        <div class="w-full flex flex-col items-center justify-between h-full space-y-2">
+                          <div class="flex w-full items-start justify-between">
+                            <div class="flex flex-col min-w-0 flex-1 mr-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{d.name}</span>
+                                    <span class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">• {d.nowPlaying.source}</span>
                                 </div>
+                                <h3 class="text-xl font-bold truncate dark:text-white">{d.nowPlaying.track || d.nowPlaying.itemName || 'Kein Titel'}</h3>
+                                <p class="text-sm text-gray-500 truncate">{d.nowPlaying.artist || d.nowPlaying.stationName || ''}</p>
+                            </div>
+                            <Button 
+                                color="green" 
+                                size="xs" 
+                                pill 
+                                onclick={() => power(d)} 
+                                disabled={powering[d.ip]}
+                                class="shrink-0"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                                    <path d="M12 3v9" />
+                                    <path d="M18.364 5.636a9 9 0 11-12.728 0" />
+                                </svg>
+                            </Button>
+                          </div>
 
-                                <div class="mt-4 flex gap-2">
-                                  <Button size="xs" color="light" onclick={() => play(d)} aria-label="Play">
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
-                                      <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
-                                    </svg>
-                                  </Button>
-                                  <Button size="xs" color="light" onclick={() => pause(d)} aria-label="Pause">
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
-                                      <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
-                                    </svg>
-                                  </Button>
-                                  <Button size="xs" color="light" onclick={() => stop(d)} aria-label="Stop">
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4">
-                                      <rect width="12" height="12" x="6" y="6" rx="1" />
-                                    </svg>
-                                  </Button>
-                                </div>
-
-                                {#if d.nowPlaying.isPresetable}
-                                  <div class="mt-4 pt-4 border-t border-gray-100">
-                                    <span class="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Als Preset speichern</span>
-                                    <div class="flex gap-1">
-                                      {#each [1, 2, 3, 4, 5, 6] as id}
-                                        <Button
-                                          size="xs"
-                                          color="light"
-                                          class="px-2"
-                                          onclick={() => storeCurrentAsPreset(d, id)}
-                                          title={`Auf Preset ${id} speichern`}
-                                        >
-                                          {id}
-                                        </Button>
-                                      {/each}
-                                    </div>
-                                  </div>
-                                {/if}
-                              </div>
+                          <div class="flex-1 flex items-center justify-center w-full min-h-0 relative group">
+                            <img 
+                                src={d.nowPlaying?.art || getDeviceImage(d) || '/favicon.png'} 
+                                alt={d.name} 
+                                class="max-h-24 sm:max-h-40 object-contain rounded-lg shadow-md transition-transform duration-300 group-hover:scale-105" 
+                            />
+                            <div class="absolute inset-0 flex items-center justify-center bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg">
+                                 <div class="flex gap-4">
+                                    <button class="bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow-lg" onclick={() => play(d)}>
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6">
+                                            <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
+                                        </svg>
+                                    </button>
+                                    <button class="bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow-lg" onclick={() => pause(d)}>
+                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6">
+                                            <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
+                                        </svg>
+                                    </button>
+                                 </div>
                             </div>
                           </div>
-                        {:else if d.nowPlaying && d.nowPlaying.source === 'STANDBY'}
-                           <div class="flex-1 bg-gray-100 p-4 rounded-lg border border-gray-200 border-dashed flex items-center justify-center text-gray-400 italic">
-                             Standby
-                           </div>
-                        {/if}
-                      </div>
-                    </TabItem>
-                    <TabItem title="Zone">
-                      <ZoneManager {devices} master={d} />
-                    </TabItem>
-                    <TabItem title="Media Server">
-                      <DeviceMediaServerTab targetDeviceIp={d.ip} />
-                    </TabItem>
-                  </Tabs>
-                </AccordionItem>
-              {/each}
-            </Accordion>
+
+                          <div class="w-full space-y-3">
+                            <div class="flex justify-center gap-6">
+                                <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => play(d)}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
+                                        <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                                <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => pause(d)}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
+                                        <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
+                                    </svg>
+                                </button>
+                                <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => stop(d)}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
+                                        <rect width="12" height="12" x="6" y="6" rx="1" />
+                                    </svg>
+                                </button>
+                            </div>
+
+                            {#if d.volume}
+                                <div class="px-2">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">Volume</span>
+                                        <span class="text-[10px] font-bold text-blue-600">{d.volume.actual}%</span>
+                                    </div>
+                                    <Range
+                                        size="sm"
+                                        min="0"
+                                        max="100"
+                                        value={d.volume.target}
+                                        onchange={(e) => {
+                                            // @ts-ignore
+                                            const val = parseInt(e.target.value, 10);
+                                            setDeviceVolume(d, val);
+                                        }}
+                                    />
+                                </div>
+                            {/if}
+                          </div>
+                        </div>
+                      {:else}
+                        <div class="flex flex-col items-center justify-center h-full w-full">
+                            <div class="flex w-full items-start justify-between mb-4">
+                                <div class="flex flex-col">
+                                    <h3 class="text-xl font-bold dark:text-white">{d.name}</h3>
+                                    <span class="text-xs text-gray-400 uppercase tracking-widest">Standby</span>
+                                </div>
+                                <Button 
+                                    color="red" 
+                                    size="xs" 
+                                    pill 
+                                    onclick={() => power(d)} 
+                                    disabled={powering[d.ip]}
+                                    class="shrink-0"
+                                >
+                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                                        <path d="M12 3v9" />
+                                        <path d="M18.364 5.636a9 9 0 11-12.728 0" />
+                                    </svg>
+                                </Button>
+                            </div>
+                            <img 
+                                src={getDeviceImage(d) || '/favicon.png'} 
+                                alt={d.name} 
+                                class="h-40 sm:h-56 object-contain p-4 grayscale opacity-50 transition-all duration-700" 
+                            />
+                        </div>
+                      {/if}
+                    </div>
+                  {/snippet}
+                </Carousel>
+              </div>
+
+              {#if devices.length > 1}
+                <div class="flex justify-center">
+                  <Thumbnails 
+                    images={carouselImages} 
+                    bind:index={selectedDeviceIndex} 
+                    class="gap-3 px-2 overflow-x-auto hide-scrollbar"
+                    imgClass="h-14 w-14 object-contain p-1 bg-white dark:bg-gray-800 rounded-lg border-2 border-gray-200 dark:border-gray-700 cursor-pointer transition-all data-[active=true]:border-blue-600 data-[active=true]:ring-2 data-[active=true]:ring-blue-600/20 shadow-sm"
+                  />
+                </div>
+              {/if}
+            </div>
           {/if}
-        </div>
+        </section>
 
-        {#if !loading && devices.length === 0}
-          <div class="mt-10 text-center text-gray-600">No devices found yet. Make sure your Bose SoundTouch is on the same network and try again.</div>
-        {/if}
-      </TabItem>
+      {:else if activeTab === 'media'}
+        <section id="media" class="space-y-6">
+          {#if selectedDevice}
+            {@const d = selectedDevice}
+            <div class="space-y-4">
+              <h3 class="font-bold text-lg border-b pb-2">{d.name} Presets</h3>
+              
+              <div class="grid grid-cols-3 gap-3">
+                {#each [1, 2, 3, 4, 5, 6] as id}
+                  {@const preset = d.presets?.find(p => p.id === id)}
+                  <Button
+                    size="sm"
+                    color={preset ? 'blue' : 'light'}
+                    outline={!preset}
+                    class="h-16 flex flex-col items-center justify-center text-center"
+                    onclick={() => {
+                        if (!d.presets || d.presets.length === 0) updatePresets(d).then(() => selectPreset(d, id));
+                        else selectPreset(d, id);
+                    }}
+                  >
+                    <span class="text-xs font-bold">Preset {id}</span>
+                    {#if preset}
+                      <span class="text-[10px] truncate w-full px-1">{preset.itemName}</span>
+                    {/if}
+                  </Button>
+                {/each}
+              </div>
 
-      <!-- Globaler Media-Server-Tab wurde entfernt; Media-Server ist je Gerät verfügbar. -->
-    </Tabs>
+              {#if d.nowPlaying && d.nowPlaying.isPresetable}
+                <div class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-800">
+                   <p class="text-xs font-semibold text-blue-800 dark:text-blue-300 mb-3">Aktuellen Stream als Preset speichern:</p>
+                   <div class="flex gap-2">
+                      {#each [1, 2, 3, 4, 5, 6] as id}
+                        <Button size="xs" color="blue" onclick={() => storeCurrentAsPreset(d, id)}>
+                          {id}
+                        </Button>
+                      {/each}
+                   </div>
+                </div>
+              {/if}
+
+              <div class="mt-4">
+                <Accordion flush>
+                  <AccordionItem open>
+                    {#snippet header()}
+                       <span class="text-sm font-semibold">Media Server ({d.name})</span>
+                    {/snippet}
+                    <DeviceMediaServerTab bind:this={mediaServerTabs[d.ip]} targetDeviceIp={d.ip} />
+                  </AccordionItem>
+                </Accordion>
+              </div>
+            </div>
+          {:else}
+            <p class="text-center text-gray-500 py-10">Kein Gerät ausgewählt.</p>
+          {/if}
+        </section>
+
+      {:else if activeTab === 'zones'}
+        <section id="zones" class="space-y-6">
+          {#if selectedDevice}
+            {@const d = selectedDevice}
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border p-4">
+              <h3 class="font-bold text-lg mb-4">Zone Management</h3>
+              <p class="text-sm text-gray-500 mb-6">Wähle einen Master-Speaker aus, um eine Zone zu erstellen.</p>
+              <div class="space-y-8">
+                <div class="">
+                  <h4 class="font-semibold mb-2 flex items-center gap-2">
+                     <Badge color="indigo">Master</Badge> {d.name}
+                  </h4>
+                  <ZoneManager bind:this={zoneManagerInstances[d.ip]} {devices} master={d} />
+                </div>
+              </div>
+            </div>
+          {:else}
+            <p class="text-center text-gray-500 py-10">Keine Geräte für Zonen-Management verfügbar.</p>
+          {/if}
+        </section>
+
+      {:else if activeTab === 'info'}
+        <section id="info" class="space-y-4">
+          <div class="bg-white dark:bg-gray-800 rounded-lg shadow-sm border overflow-hidden">
+            <div class="p-4 bg-gray-50 dark:bg-gray-700 border-b flex justify-between items-center">
+              <h3 class="font-bold">Technische Details</h3>
+              <Button size="xs" onclick={discover}>Refresh</Button>
+            </div>
+            <div class="divide-y dark:divide-gray-700">
+              {#if selectedDevice}
+                {@const d = selectedDevice}
+                <div class="p-4 space-y-1">
+                  <p class="font-bold">{d.name}</p>
+                  <div class="grid grid-cols-2 text-xs gap-y-1">
+                    <span class="text-gray-500">IP Adresse:</span>
+                    <span class="font-mono">{d.ip}</span>
+                    {#if d.macAddresses && d.macAddresses.length > 0}
+                      {#each d.macAddresses as mac, i}
+                        <span class="text-gray-500">MAC Adresse {d.macAddresses.length > 1 ? i + 1 : ''}:</span>
+                        <span class="font-mono">{mac}</span>
+                      {/each}
+                    {:else}
+                      <span class="text-gray-500">MAC Adresse:</span>
+                      <span class="font-mono">{d.mac || 'N/A'}</span>
+                    {/if}
+                    <span class="text-gray-500">Device ID:</span>
+                    <span class="font-mono">{d.deviceID || 'N/A'}</span>
+                    <span class="text-gray-500">Typ:</span>
+                    <span>{d.type || 'SoundTouch'}</span>
+                    <span class="text-gray-500">Software:</span>
+                    <span class="font-mono">{d.softwareVersion || 'N/A'}</span>
+                    <span class="text-gray-500">Seriennummer:</span>
+                    <span class="font-mono">{d.serialNumber || 'N/A'}</span>
+                  </div>
+                </div>
+              {:else}
+                <p class="p-4 text-center text-gray-500">Kein Gerät ausgewählt.</p>
+              {/if}
+            </div>
+          </div>
+
+          <Card class="w-full max-w-none">
+            <h3 class="font-bold mb-2">Über BosMan</h3>
+            <p class="text-sm text-gray-600 dark:text-gray-400">
+              SvelteKit-basierte App zur lokalen Verwaltung von Bose SoundTouch Geräten.
+            </p>
+          </Card>
+        </section>
+      {/if}
+    </main>
   </div>
+  <BottomNav {activeTab} onTabChange={handleTabChange} />
 </div>

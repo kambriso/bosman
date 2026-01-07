@@ -59,11 +59,41 @@ function parseInfoXml(xml: string) {
     mac = comps.find((c: any) => c.macAddress)?.macAddress;
   }
 
+  // Extrahiere Software Version und Serial Number aus Komponenten
+  let softwareVersion = '';
+  let serialNumber = '';
+  if (target.components?.component) {
+    const comps = Array.isArray(target.components.component) 
+      ? target.components.component 
+      : [target.components.component];
+    const mainComp = comps.find((c: any) => c.componentCategory === 'SCU' || c.softwareVersion);
+    if (mainComp) {
+      softwareVersion = mainComp.softwareVersion;
+      serialNumber = mainComp.serialNumber;
+    }
+  }
+
+  // Extrahiere alle MAC-Adressen
+  const macAddresses: string[] = [];
+  if (target.networkInfo) {
+    const netInfos = Array.isArray(target.networkInfo) ? target.networkInfo : [target.networkInfo];
+    netInfos.forEach((ni: any) => {
+      if (ni.macAddress) macAddresses.push(ni.macAddress);
+    });
+  }
+  // Falls macAddress direkt in target steht
+  if (target.macAddress && !macAddresses.includes(target.macAddress)) {
+    macAddresses.push(target.macAddress);
+  }
+
   return {
     name: (target.name || target.friendlyName)?.trim(),
     deviceID,
     type: (target.type || target.modelName || 'SoundTouch')?.trim(),
-    mac: (mac || deviceID)?.trim() // Fallback auf deviceID, da diese meist die MAC ist
+    mac: (mac || deviceID)?.trim(), // Fallback auf deviceID, da diese meist die MAC ist
+    softwareVersion,
+    serialNumber,
+    macAddresses
   } as Partial<DiscoveredDevice>;
 }
 

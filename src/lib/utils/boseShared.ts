@@ -48,6 +48,9 @@ export interface DiscoveredDevice {
   name?: string;
   type?: string;
   mac?: string;
+  softwareVersion?: string;
+  serialNumber?: string;
+  macAddresses?: string[];
 }
 
 import { XMLParser } from 'fast-xml-parser';
@@ -89,8 +92,8 @@ function extractVolume(obj: any): VolumeInfo | null {
   if (!v) return null;
 
   return {
-    target: parseInt(v.targetvolume, 10),
-    actual: parseInt(v.actualvolume, 10),
+    target: Number.parseInt(v.targetvolume, 10),
+    actual: Number.parseInt(v.actualvolume, 10),
     mute: v.muteenabled === 'true' || v.muteenabled === true
   };
 }
