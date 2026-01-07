@@ -357,6 +357,22 @@
     // This is no longer needed with the Carousel component
   }
 
+  function isPresetActive(d: Device, preset: Preset): boolean {
+    if (!d.nowPlaying || !preset) return false;
+    
+    // Check if source and location match
+    // Location can be the URL/Station identifier
+    const np = d.nowPlaying;
+    
+    // Bose API often returns the same content for current playing and preset
+    // if both source and location/itemName match.
+    if (np.source === preset.source && (np.location === preset.location || np.itemName === preset.itemName)) {
+        return true;
+    }
+    
+    return false;
+  }
+
   // Media-Server-UI ist in eine eigene Geräte-Tab-Komponente ausgelagert
 </script>
 
@@ -400,47 +416,47 @@
               {#if selectedDevice}
                 <div class="flex flex-col gap-1">
                   <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Presets</span>
-                  <div class="grid grid-cols-1 gap-2 px-1">
-                    <div class="grid grid-cols-3 gap-2">
+                  <div class="px-1 space-y-2">
+                    <ButtonGroup class="w-full">
                       {#each Array(3) as _, i}
                         {@const presetId = i + 1}
                         {@const preset = selectedDevice.presets?.find(p => p.id === presetId)}
-                        <button 
-                          class="relative flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95 rounded-lg border shadow-sm {preset ? 'bg-blue-600 border-blue-700 text-white' : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400'}"
+                        {@const active = preset ? isPresetActive(selectedDevice, preset) : false}
+                        <Button 
+                          color={active ? "blue" : "alternative"}
+                          class="flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95"
                           onclick={() => {
                             if (!selectedDevice.presets || selectedDevice.presets.length === 0) updatePresets(selectedDevice).then(() => selectPreset(selectedDevice, presetId));
                             else selectPreset(selectedDevice, presetId);
                           }}
                         >
-                          <span class="absolute -top-1.5 -right-1.5 flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shadow-sm {preset ? 'bg-white text-blue-600' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'}">
-                            {presetId}
-                          </span>
                           <span class="text-xs truncate w-full text-center font-bold">
+                            <span class="mr-1 opacity-60">{presetId}:</span>
                             {preset?.itemName || 'Leer'}
                           </span>
-                        </button>
+                        </Button>
                       {/each}
-                    </div>
-                    <div class="grid grid-cols-3 gap-2">
+                    </ButtonGroup>
+                    <ButtonGroup class="w-full">
                       {#each Array(3) as _, i}
                         {@const presetId = i + 4}
                         {@const preset = selectedDevice.presets?.find(p => p.id === presetId)}
-                        <button 
-                          class="relative flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95 rounded-lg border shadow-sm {preset ? 'bg-blue-600 border-blue-700 text-white' : 'bg-gray-100 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-400'}"
+                        {@const active = preset ? isPresetActive(selectedDevice, preset) : false}
+                        <Button 
+                          color={active ? "blue" : "alternative"}
+                          class="flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95"
                           onclick={() => {
                             if (!selectedDevice.presets || selectedDevice.presets.length === 0) updatePresets(selectedDevice).then(() => selectPreset(selectedDevice, presetId));
                             else selectPreset(selectedDevice, presetId);
                           }}
                         >
-                          <span class="absolute -top-1.5 -right-1.5 flex items-center justify-center w-5 h-5 rounded-full text-[10px] font-bold shadow-sm {preset ? 'bg-white text-blue-600' : 'bg-gray-200 dark:bg-gray-700 text-gray-500'}">
-                            {presetId}
-                          </span>
                           <span class="text-xs truncate w-full text-center font-bold">
+                            <span class="mr-1 opacity-60">{presetId}:</span>
                             {preset?.itemName || 'Leer'}
                           </span>
-                        </button>
+                        </Button>
                       {/each}
-                    </div>
+                    </ButtonGroup>
                   </div>
                 </div>
               {/if}
