@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Tabs, TabItem, Range, Badge, Carousel, Thumbnails, ButtonGroup } from 'flowbite-svelte';
+  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Range, Badge, Carousel, Thumbnails, ButtonGroup } from 'flowbite-svelte';
   import ZoneManager from '$lib/components/ZoneManager.svelte';
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import { BoseWebSocketClient } from '$lib/utils/boseWebSocket';
-  import type { NowPlayingInfo, VolumeInfo, Preset, ZoneInfo } from '$lib/utils/boseShared';
+  import type { NowPlayingInfo, VolumeInfo, Preset } from '$lib/utils/boseShared';
 
   type Device = {
     name: string;
@@ -124,7 +124,9 @@
       const res = await fetch('/api/devices');
       if (!res.ok) throw new Error(`Discovery failed: ${res.status}`);
       const data = await res.json();
-      devices = (data.devices ?? []).map((d: any) => ({ ...d, nowPlaying: null, volume: null, presets: [] }));
+      devices = (data.devices ?? [])
+        .map((d: any) => ({ ...d, nowPlaying: null, volume: null, presets: [] }))
+        .sort((a: Device, b: Device) => a.name.localeCompare(b.name));
       
       // Setup WS clients for each device
       devices.forEach(d => {
