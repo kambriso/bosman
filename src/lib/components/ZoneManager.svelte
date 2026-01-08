@@ -218,9 +218,9 @@
   });
 </script>
 
-<div bind:this={container} class="rounded border border-gray-200 bg-white p-3">
+<div bind:this={container} class="rounded border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800 dark:text-white">
   <div class="mb-2 flex items-center justify-between">
-    <h3 class="font-semibold">Zone</h3>
+    <h3 class="font-semibold text-gray-900 dark:text-white">Zone</h3>
     <div class="flex gap-2">
       <Button size="xs" color="light" onclick={loadZone} disabled={zoneLoading}>
         {#if zoneLoading}
@@ -240,11 +240,11 @@
 
   {#if zone}
     <div class="mb-3">
-      <div class="mb-1 text-sm text-gray-600">Current members:</div>
+      <div class="mb-1 text-sm text-gray-600 dark:text-gray-400">Current members:</div>
       {#if zone.members.length > 0}
         <ul class="space-y-1">
           {#each zone.members as m}
-            <li class="flex items-center justify-between rounded border border-gray-100 px-2 py-1">
+            <li class="flex items-center justify-between rounded border border-gray-100 px-2 py-1 dark:border-gray-600">
               <div class="flex min-w-0 items-center gap-2">
                 <div class="truncate">
                   {#if findDeviceByMac(m.mac)}
@@ -254,7 +254,7 @@
                   {/if}
                 </div>
                 {#if zone?.master && zone?.master.toLowerCase() === m.mac.toLowerCase()}
-                  <span class="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">master</span>
+                  <span class="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">master</span>
                 {/if}
               </div>
               <Button size="xs" color="red" outline disabled={zoneActing || (zone?.master && zone?.master.toLowerCase() === m.mac.toLowerCase())} onclick={() => removeMember(m)}>
@@ -264,15 +264,15 @@
           {/each}
         </ul>
       {:else}
-        <div class="text-sm text-gray-500">No members listed.</div>
+        <div class="text-sm text-gray-500 dark:text-gray-400">No members listed.</div>
       {/if}
     </div>
   {:else}
-    <div class="text-sm text-gray-500">Zone data not loaded.</div>
+    <div class="text-sm text-gray-500 dark:text-gray-400">Zone data not loaded.</div>
   {/if}
 
   <div class="mt-3">
-    <div class="mb-1 flex items-center justify-between text-sm text-gray-600">
+    <div class="mb-1 flex items-center justify-between text-sm text-gray-600 dark:text-gray-400">
       <span>Devices</span>
       {#if zone}
         <Button size="xs" color="light" outline onclick={refreshAllZones} disabled={allZonesLoading}>
@@ -287,14 +287,14 @@
       <ul class="space-y-1">
         {#each devices.filter((opt) => opt.ip !== master.ip) as opt (opt.ip)}
           {#key opt.ip}
-            <li class="flex items-center justify-between rounded border border-gray-100 px-2 py-1" class:opacity-50={zone && engagedElsewhere(opt)}>
+            <li class="flex items-center justify-between rounded border border-gray-100 px-2 py-1 dark:border-gray-600" class:opacity-50={zone && engagedElsewhere(opt)}>
               <div class="flex min-w-0 items-center gap-2">
                 <div class="truncate">{nameForDevice(opt)}</div>
                 {#if zone && isInCurrentZone(opt)}
-                  <span class="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600">member</span>
+                  <span class="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-600 dark:bg-gray-700 dark:text-gray-300">member</span>
                 {/if}
                 {#if zone && engagedElsewhere(opt) && !isInCurrentZone(opt)}
-                  <span class="ml-2 rounded bg-yellow-100 px-2 py-0.5 text-xs text-yellow-700">in another zone</span>
+                  <span class="ml-2 rounded bg-yellow-100 px-2 py-0.5 text-xs text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300">in another zone</span>
                 {/if}
               </div>
               {#if zone && !isInCurrentZone(opt) && !engagedElsewhere(opt)}
@@ -320,11 +320,11 @@
         {/each}
       </ul>
     {:else}
-      <div class="text-sm text-gray-500">No other devices.</div>
+      <div class="text-sm text-gray-500 dark:text-gray-400">No other devices.</div>
     {/if}
 
     {#if !zone}
-      <div class="mt-2 text-xs text-gray-500">Load zone to see availability and add buttons.</div>
+      <div class="mt-2 text-xs text-gray-500 dark:text-gray-400">Load zone to see availability and add buttons.</div>
     {/if}
   </div>
 </div>
