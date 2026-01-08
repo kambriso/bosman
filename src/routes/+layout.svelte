@@ -9,7 +9,7 @@
 </svelte:head>
 
 <div class="hidden">
-  <DarkMode />
+  <DarkMode mode="dark" />
 </div>
 
 <slot />
