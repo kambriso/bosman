@@ -5,22 +5,12 @@
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Fader from '$lib/components/Fader.svelte';
+  import PresetButtonGroup from '$lib/components/PresetButtonGroup.svelte';
   import { BoseWebSocketClient } from '$lib/utils/boseWebSocket';
-  import type { NowPlayingInfo, VolumeInfo, Preset } from '$lib/utils/boseShared';
+  import { isPresetActive } from '$lib/utils/boseShared';
+  import type { NowPlayingInfo, VolumeInfo, Preset, DiscoveredDevice } from '$lib/utils/boseShared';
 
-  type Device = {
-    name: string;
-    ip: string;
-    mac?: string;
-    type?: string;
-    deviceID?: string;
-    softwareVersion?: string;
-    serialNumber?: string;
-    macAddresses?: string[];
-    nowPlaying?: NowPlayingInfo | null;
-    volume?: VolumeInfo | null;
-    presets?: Preset[] | null;
-  };
+  type Device = DiscoveredDevice;
 
   let devices = $state<Device[]>([]);
   let selectedDeviceIndex = $state(0);
@@ -297,10 +287,8 @@
         throw new Error(`Store preset failed: ${res.status} ${msg}`);
       }
       await updatePresets(d);
-      alert(`Preset ${presetId} erfolgreich gespeichert.`);
     } catch (e: any) {
       console.error(`Failed to store preset ${presetId} for ${d.ip}`, e);
-      alert(`Fehler beim Speichern von Preset ${presetId}: ${e.message}`);
     }
   }
 
@@ -360,22 +348,6 @@
     // This is no longer needed with the Carousel component
   }
 
-  function isPresetActive(d: Device, preset: Preset): boolean {
-    if (!d.nowPlaying || !preset) return false;
-    
-    // Check if source and location match
-    // Location can be the URL/Station identifier
-    const np = d.nowPlaying;
-    
-    // Bose API often returns the same content for current playing and preset
-    // if both source and location/itemName match.
-    if (np.source === preset.source && (np.location === preset.location || np.itemName === preset.itemName)) {
-        return true;
-    }
-    
-    return false;
-  }
-
   // Media-Server-UI ist in eine eigene Geräte-Tab-Komponente ausgelagert
 </script>
 
@@ -417,51 +389,10 @@
             <div class="space-y-4">
               <!-- Preset Selection -->
               {#if selectedDevice}
-                <div class="flex flex-col gap-1">
-                  <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-1">Presets</span>
-                  <div class="px-1 space-y-2">
-                    <ButtonGroup class="w-full">
-                      {#each Array(3) as _, i}
-                        {@const presetId = i + 1}
-                        {@const preset = selectedDevice.presets?.find(p => p.id === presetId)}
-                        {@const active = preset ? isPresetActive(selectedDevice, preset) : false}
-                        <Button 
-                          color={active ? "blue" : "alternative"}
-                          class="flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95"
-                          onclick={() => {
-                            if (!selectedDevice.presets || selectedDevice.presets.length === 0) updatePresets(selectedDevice).then(() => selectPreset(selectedDevice, presetId));
-                            else selectPreset(selectedDevice, presetId);
-                          }}
-                        >
-                          <span class="text-xs truncate w-full text-center font-bold">
-                            <span class="mr-1 opacity-60">{presetId}:</span>
-                            {preset?.itemName || 'Leer'}
-                          </span>
-                        </Button>
-                      {/each}
-                    </ButtonGroup>
-                    <ButtonGroup class="w-full">
-                      {#each Array(3) as _, i}
-                        {@const presetId = i + 4}
-                        {@const preset = selectedDevice.presets?.find(p => p.id === presetId)}
-                        {@const active = preset ? isPresetActive(selectedDevice, preset) : false}
-                        <Button 
-                          color={active ? "blue" : "alternative"}
-                          class="flex-1 px-2 py-3 min-w-0 h-14 flex items-center justify-center transition-all active:scale-95"
-                          onclick={() => {
-                            if (!selectedDevice.presets || selectedDevice.presets.length === 0) updatePresets(selectedDevice).then(() => selectPreset(selectedDevice, presetId));
-                            else selectPreset(selectedDevice, presetId);
-                          }}
-                        >
-                          <span class="text-xs truncate w-full text-center font-bold">
-                            <span class="mr-1 opacity-60">{presetId}:</span>
-                            {preset?.itemName || 'Leer'}
-                          </span>
-                        </Button>
-                      {/each}
-                    </ButtonGroup>
-                  </div>
-                </div>
+                <PresetButtonGroup 
+                  device={selectedDevice} 
+                  onPresetSelected={(id) => setTimeout(() => updateNowPlaying(selectedDevice), 1000)} 
+                />
               {/if}
 
               <div class="rounded-xl shadow-lg bg-white dark:bg-gray-800 border dark:border-gray-700">
@@ -662,26 +593,10 @@
             <div class="space-y-4">
               <h3 class="font-bold text-lg border-b pb-2">{d.name} Presets</h3>
               
-              <div class="grid grid-cols-3 gap-3">
-                {#each [1, 2, 3, 4, 5, 6] as id}
-                  {@const preset = d.presets?.find(p => p.id === id)}
-                  <Button
-                    size="sm"
-                    color={preset ? 'blue' : 'light'}
-                    outline={!preset}
-                    class="h-16 flex flex-col items-center justify-center text-center"
-                    onclick={() => {
-                        if (!d.presets || d.presets.length === 0) updatePresets(d).then(() => selectPreset(d, id));
-                        else selectPreset(d, id);
-                    }}
-                  >
-                    <span class="text-xs font-bold">Preset {id}</span>
-                    {#if preset}
-                      <span class="text-[10px] truncate w-full px-1">{preset.itemName}</span>
-                    {/if}
-                  </Button>
-                {/each}
-              </div>
+              <PresetButtonGroup 
+                device={d} 
+                onPresetSelected={(id) => setTimeout(() => updateNowPlaying(d), 1000)} 
+              />
 
               {#if d.nowPlaying && d.nowPlaying.isPresetable}
                 <div class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-800">

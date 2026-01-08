@@ -51,6 +51,9 @@ export interface DiscoveredDevice {
   softwareVersion?: string;
   serialNumber?: string;
   macAddresses?: string[];
+  nowPlaying?: NowPlayingInfo | null;
+  volume?: VolumeInfo | null;
+  presets?: Preset[] | null;
 }
 
 import { XMLParser } from 'fast-xml-parser';
@@ -121,4 +124,20 @@ export function parseUpdateXml(xml: string): SoundTouchUpdate | null {
   }
 
   return result;
+}
+
+export function isPresetActive(device: { nowPlaying?: NowPlayingInfo | null }, preset: Preset): boolean {
+  if (!device.nowPlaying || !preset) return false;
+
+  // Check if source and location match
+  // Location can be the URL/Station identifier
+  const np = device.nowPlaying;
+
+  // Bose API often returns the same content for current playing and preset
+  // if both source and location/itemName match.
+  if (np.source === preset.source && (np.location === preset.location || np.itemName === preset.itemName)) {
+    return true;
+  }
+
+  return false;
 }
