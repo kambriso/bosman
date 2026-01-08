@@ -461,30 +461,127 @@
                 </div>
               {/if}
 
-              <div class="rounded-xl overflow-hidden shadow-lg bg-white dark:bg-gray-800 border dark:border-gray-700">
+              <div class="rounded-xl shadow-lg bg-white dark:bg-gray-800 border dark:border-gray-700">
                 <Carousel 
                   images={carouselImages} 
                   bind:index={selectedDeviceIndex} 
                   showIndicators={false}
                   showControls={devices.length > 1}
-                  class="h-72 sm:h-96"
+                  class="h-[450px] sm:h-96"
                 >
                   {#snippet slide({ index })}
                     {@const d = devices[index]}
                     <div class="flex flex-col h-full w-full p-4 items-center justify-center relative">
                       {#if d.nowPlaying && d.nowPlaying.source !== 'STANDBY'}
-                        <div class="w-full flex flex-col items-center justify-between h-full space-y-2">
-                          <div class="flex w-full items-start justify-between">
-                            <div class="flex flex-col min-w-0 flex-1 mr-2">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{d.name}</span>
-                                    <span class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">• {d.nowPlaying.source}</span>
-                                </div>
-                                <h3 class="text-xl font-bold truncate dark:text-white">{d.nowPlaying.track || d.nowPlaying.itemName || 'Kein Titel'}</h3>
-                                <p class="text-sm text-gray-500 truncate">{d.nowPlaying.artist || d.nowPlaying.stationName || ''}</p>
+                        <div class="w-full flex flex-row items-stretch justify-between h-full space-x-2 sm:space-x-4">
+                          <!-- Power & Volume (left column) -->
+                          <div class="flex flex-col items-center justify-between h-full py-2 w-10 shrink-0">
+                              <Button 
+                                  color="green" 
+                                  size="xs" 
+                                  pill 
+                                  onclick={() => power(d)} 
+                                  disabled={powering[d.ip]}
+                                  class="shrink-0"
+                              >
+                                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                                      <path d="M12 3v9" />
+                                      <path d="M18.364 5.636a9 9 0 11-12.728 0" />
+                                  </svg>
+                              </Button>
+
+                              {#if d.volume}
+                                  <div class="flex flex-col items-center flex-1 min-h-0 w-8">
+                                      <div class="flex-1 flex items-center justify-center relative w-full">
+                                          <div class="absolute w-80 sm:w-60 -rotate-90 origin-center flex items-center justify-center">
+                                              <Range
+                                                  size="sm"
+                                                  min="0"
+                                                  max="100"
+                                                  value={d.volume.target}
+                                                  class="w-full accent-blue-600 cursor-pointer z-10"
+                                                  onmousedown={(e) => e.stopPropagation()}
+                                                  ontouchstart={(e) => e.stopPropagation()}
+                                                  oninput={(e) => {
+                                                      // @ts-ignore
+                                                      const val = parseInt(e.target.value, 10);
+                                                      if (d.volume) d.volume.target = val;
+                                                  }}
+                                                  onchange={(e) => {
+                                                      // @ts-ignore
+                                                      const val = parseInt(e.target.value, 10);
+                                                      setDeviceVolume(d, val);
+                                                  }}
+                                              />
+                                          </div>
+                                      </div>
+                                      <span class="text-[10px] font-bold text-blue-600 mb-1">{d.volume.actual}%</span>
+                                  </div>
+                              {/if}
+                          </div>
+
+                          <div class="flex-1 min-w-0 flex flex-col items-center justify-between h-full space-y-2">
+                            <div class="flex w-full items-start justify-between">
+                              <div class="flex flex-col min-w-0 flex-1">
+                                  <div class="flex items-center gap-2">
+                                      <span class="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{d.name}</span>
+                                      <span class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">• {d.nowPlaying.source}</span>
+                                  </div>
+                                  <h3 class="text-xl font-bold dark:text-white">{d.nowPlaying.track || d.nowPlaying.itemName || 'Kein Titel'}</h3>
+                                  <p class="text-sm text-gray-500">{d.nowPlaying.artist || d.nowPlaying.stationName || ''}</p>
+                              </div>
                             </div>
+
+                            <div class="flex-1 flex items-center justify-center w-full min-h-0 relative group gap-4">
+                              <img 
+                                  src={d.nowPlaying?.art || getDeviceImage(d) || '/favicon.png'} 
+                                  alt={d.name} 
+                                  class="max-h-32 sm:max-h-48 object-contain rounded-lg shadow-md transition-transform duration-300 group-hover:scale-105" 
+                              />
+                              
+                              <div class="absolute inset-0 flex items-center justify-center bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg pointer-events-none">
+                                   <div class="flex gap-4 pointer-events-auto">
+                                      <button class="bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow-lg" onclick={() => play(d)}>
+                                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6">
+                                              <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
+                                          </svg>
+                                      </button>
+                                      <button class="bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow-lg" onclick={() => pause(d)}>
+                                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6">
+                                              <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
+                                          </svg>
+                                      </button>
+                                   </div>
+                              </div>
+                            </div>
+
+                            <div class="w-full space-y-3">
+                              <div class="flex justify-center gap-6">
+                                  <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => play(d)}>
+                                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
+                                          <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
+                                      </svg>
+                                  </button>
+                                  <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => pause(d)}>
+                                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
+                                          <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
+                                      </svg>
+                                  </button>
+                                  <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => stop(d)}>
+                                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
+                                          <rect width="12" height="12" x="6" y="6" rx="1" />
+                                      </svg>
+                                  </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      {:else}
+                      <div class="w-full flex flex-row items-stretch justify-between h-full space-x-2 sm:space-x-4">
+                        <!-- Power & Volume (left column) -->
+                        <div class="flex flex-col items-center justify-between h-full py-2 w-10 shrink-0">
                             <Button 
-                                color="green" 
+                                color="red" 
                                 size="xs" 
                                 pill 
                                 onclick={() => power(d)} 
@@ -496,97 +593,54 @@
                                     <path d="M18.364 5.636a9 9 0 11-12.728 0" />
                                 </svg>
                             </Button>
-                          </div>
-
-                          <div class="flex-1 flex items-center justify-center w-full min-h-0 relative group">
-                            <img 
-                                src={d.nowPlaying?.art || getDeviceImage(d) || '/favicon.png'} 
-                                alt={d.name} 
-                                class="max-h-24 sm:max-h-40 object-contain rounded-lg shadow-md transition-transform duration-300 group-hover:scale-105" 
-                            />
-                            <div class="absolute inset-0 flex items-center justify-center bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg">
-                                 <div class="flex gap-4">
-                                    <button class="bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow-lg" onclick={() => play(d)}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6">
-                                            <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
-                                        </svg>
-                                    </button>
-                                    <button class="bg-white/80 dark:bg-gray-800/80 p-2 rounded-full shadow-lg" onclick={() => pause(d)}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-6 w-6">
-                                            <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
-                                        </svg>
-                                    </button>
-                                 </div>
-                            </div>
-                          </div>
-
-                          <div class="w-full space-y-3">
-                            <div class="flex justify-center gap-6">
-                                <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => play(d)}>
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
-                                        <path fill-rule="evenodd" d="M4.5 5.653c0-1.426 1.529-2.33 2.779-1.643l11.54 6.348c1.295.712 1.295 2.573 0 3.285L7.28 19.991c-1.25.687-2.779-.217-2.779-1.643V5.653z" clip-rule="evenodd" />
-                                    </svg>
-                                </button>
-                                <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => pause(d)}>
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
-                                        <path fill-rule="evenodd" d="M6.75 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75zM17.25 5.25a.75.75 0 01.75.75v12a.75.75 0 01-1.5 0V6a.75.75 0 01.75-.75z" clip-rule="evenodd" />
-                                    </svg>
-                                </button>
-                                <button class="text-gray-400 hover:text-blue-600 transition-colors" onclick={() => stop(d)}>
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-8 w-8">
-                                        <rect width="12" height="12" x="6" y="6" rx="1" />
-                                    </svg>
-                                </button>
-                            </div>
 
                             {#if d.volume}
-                                <div class="px-2">
-                                    <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">Volume</span>
-                                        <span class="text-[10px] font-bold text-blue-600">{d.volume.actual}%</span>
+                                <div class="flex flex-col items-center flex-1 min-h-0 w-8">
+                                    <div class="flex-1 flex items-center justify-center relative w-full">
+                                        <div class="absolute w-80 sm:w-60 -rotate-90 origin-center flex items-center justify-center">
+                                            <Range
+                                                size="sm"
+                                                min="0"
+                                                max="100"
+                                                value={d.volume.target}
+                                                class="w-full accent-blue-600 cursor-pointer z-10"
+                                                onmousedown={(e) => e.stopPropagation()}
+                                                ontouchstart={(e) => e.stopPropagation()}
+                                                oninput={(e) => {
+                                                    // @ts-ignore
+                                                    const val = parseInt(e.target.value, 10);
+                                                    if (d.volume) d.volume.target = val;
+                                                }}
+                                                onchange={(e) => {
+                                                    // @ts-ignore
+                                                    const val = parseInt(e.target.value, 10);
+                                                    setDeviceVolume(d, val);
+                                                }}
+                                            />
+                                        </div>
                                     </div>
-                                    <Range
-                                        size="sm"
-                                        min="0"
-                                        max="100"
-                                        value={d.volume.target}
-                                        onchange={(e) => {
-                                            // @ts-ignore
-                                            const val = parseInt(e.target.value, 10);
-                                            setDeviceVolume(d, val);
-                                        }}
-                                    />
+                                    <span class="text-[10px] font-bold text-blue-600 mb-1">{d.volume.actual}%</span>
                                 </div>
                             {/if}
-                          </div>
                         </div>
-                      {:else}
-                        <div class="flex flex-col items-center justify-center h-full w-full">
+
+                        <div class="flex-1 min-w-0 flex flex-col items-center justify-center h-full relative">
                             <div class="flex w-full items-start justify-between mb-4">
                                 <div class="flex flex-col">
                                     <h3 class="text-xl font-bold dark:text-white">{d.name}</h3>
                                     <span class="text-xs text-gray-400 uppercase tracking-widest">Standby</span>
                                 </div>
-                                <Button 
-                                    color="red" 
-                                    size="xs" 
-                                    pill 
-                                    onclick={() => power(d)} 
-                                    disabled={powering[d.ip]}
-                                    class="shrink-0"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-                                        <path d="M12 3v9" />
-                                        <path d="M18.364 5.636a9 9 0 11-12.728 0" />
-                                    </svg>
-                                </Button>
                             </div>
-                            <img 
-                                src={getDeviceImage(d) || '/favicon.png'} 
-                                alt={d.name} 
-                                class="h-40 sm:h-56 object-contain p-4 grayscale opacity-50 transition-all duration-700" 
-                            />
+                            
+                            <div class="flex items-center justify-center w-full min-h-0">
+                               <img 
+                                   src={getDeviceImage(d) || '/favicon.png'} 
+                                   alt={d.name} 
+                                   class="h-40 sm:h-56 object-contain p-4 grayscale opacity-50 transition-all duration-700" 
+                               />
+                           </div>
                         </div>
+                      </div>
                       {/if}
                     </div>
                   {/snippet}
