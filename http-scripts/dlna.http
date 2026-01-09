@@ -61,6 +61,8 @@ Content-Type: application/xml
 ### show whats playing now
 GET http://{{ip}}:8090/now_playing
 
+### show whats playing now Bose offical doc
+GET http://{{ip}}:8090/nowPlaying
 
 ### Search a source for streams
 POST http://{{ip}}:8090/search
@@ -108,8 +110,7 @@ Content-Type: text/xml; charset="utf-8"
 SOAPAction: "urn:schemas-upnp-org:service:ContentDirectory:1#Browse"
 
 <?xml version="1.0" encoding="utf-8"?>
-<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
-            s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
   <s:Body>
     <u:Browse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">
       <ObjectID>0</ObjectID>
@@ -128,8 +129,7 @@ Content-Type: text/xml; charset="utf-8"
 SOAPAction: "urn:schemas-upnp-org:service:ContentDirectory:1#Browse"
 
 <?xml version="1.0" encoding="utf-8"?>
-<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
-            s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">
   <s:Body>
     <u:Browse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">
       <ObjectID>{{objectId}}</ObjectID>
