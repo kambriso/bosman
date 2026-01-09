@@ -212,9 +212,6 @@ export async function stop(ip: string): Promise<void> {
   return pressKey(ip, 'STOP');
 }
 
-export async function playPause(ip: string): Promise<void> {
-  return pressKey(ip, 'PLAY_PAUSE');
-}
 
 // ---- Zone helpers ----
 

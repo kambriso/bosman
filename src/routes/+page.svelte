@@ -1,18 +1,17 @@
 <!--
-Copyright (c) 2026 Kambrium Software GmbH
-Licensed under the MIT License.
--->
+  - Copyright (c) 2026 Kambrium Software GmbH
+  - Licensed under the MIT License.
+  -->
 <script lang="ts">
-  import { onMount, onDestroy } from 'svelte';
-  import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Range, Badge, Carousel, Thumbnails, ButtonGroup } from 'flowbite-svelte';
+  import { onDestroy, onMount } from 'svelte';
+  import { Accordion, AccordionItem, Alert, Badge, Button, Card, Carousel, Spinner, Thumbnails } from 'flowbite-svelte';
   import ZoneManager from '$lib/components/ZoneManager.svelte';
   import DeviceMediaServerTab from '$lib/components/DeviceMediaServerTab.svelte';
   import BottomNav from '$lib/components/BottomNav.svelte';
   import Fader from '$lib/components/Fader.svelte';
   import PresetButtonGroup from '$lib/components/PresetButtonGroup.svelte';
   import { BoseWebSocketClient } from '$lib/utils/boseWebSocket';
-  import { isPresetActive } from '$lib/utils/boseShared';
-  import type { NowPlayingInfo, VolumeInfo, Preset, DiscoveredDevice } from '$lib/utils/boseShared';
+  import type { DiscoveredDevice } from '$lib/utils/boseShared';
 
   type Device = DiscoveredDevice;
 
@@ -247,7 +246,7 @@ Licensed under the MIT License.
   async function power(d: Device) {
     try {
       powering[d.ip] = true;
-      const res = await fetch(`/api/power/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      const res = await fetch(`/api/command/power/${encodeURIComponent(d.ip)}`, { method: 'POST' });
       if (!res.ok && res.status !== 204) {
         const msg = await res.text().catch(() => '');
         throw new Error(`Power API failed: ${res.status} ${msg}`);
@@ -298,7 +297,7 @@ Licensed under the MIT License.
 
   async function play(d: Device) {
     try {
-      await fetch(`/api/play/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      await fetch(`/api/command/play/${encodeURIComponent(d.ip)}`, { method: 'POST' });
       await updateNowPlaying(d);
     } catch (e) {
       console.error('Play command failed', e);
@@ -307,7 +306,7 @@ Licensed under the MIT License.
 
   async function pause(d: Device) {
     try {
-      await fetch(`/api/pause/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      await fetch(`/api/command/pause/${encodeURIComponent(d.ip)}`, { method: 'POST' });
       await updateNowPlaying(d);
     } catch (e) {
       console.error('Pause command failed', e);
@@ -316,7 +315,7 @@ Licensed under the MIT License.
 
   async function stop(d: Device) {
     try {
-      await fetch(`/api/stop/${encodeURIComponent(d.ip)}`, { method: 'POST' });
+      await fetch(`/api/command/stop/${encodeURIComponent(d.ip)}`, { method: 'POST' });
       await updateNowPlaying(d);
     } catch (e) {
       console.error('Stop command failed', e);
