@@ -4,7 +4,7 @@
  */
 
 import type { RequestHandler } from '@sveltejs/kit';
-import { pause, play, power, stop } from '$lib/server/soundtouch';
+import { pause, play, power, pressKey, stop } from '$lib/server/soundtouch';
 
 const actions: Record<string, (ip: string) => Promise<void>> = {
   power,
@@ -25,15 +25,12 @@ export const POST: RequestHandler = async ({ params }) => {
 
   const actionFn = actions[action.toLowerCase()];
 
-  if (!actionFn) {
-    return new Response(JSON.stringify({ error: `Unsupported action: ${action}` }), {
-      status: 400,
-      headers: { 'content-type': 'application/json' }
-    });
-  }
-
   try {
-    await actionFn(ip);
+    if (actionFn) {
+      await actionFn(ip);
+    } else {
+      await pressKey(ip, action.toUpperCase());
+    }
     return new Response(null, { status: 204 });
   } catch (e: any) {
     console.error(`Command ${action} failed for ${ip}:`, e);

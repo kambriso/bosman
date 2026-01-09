@@ -12,3 +12,6 @@ POST {{baseUrl}}/pause/{{ip}}
 
 ### Stop
 POST {{baseUrl}}/stop/{{ip}}
+
+### Press Key (Fallback)
+POST {{baseUrl}}/PRESET_1/{{ip}}

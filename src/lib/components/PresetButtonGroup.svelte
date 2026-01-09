@@ -1,11 +1,11 @@
 <!--
-Copyright (c) 2026 Kambrium Software GmbH
-Licensed under the MIT License.
--->
+  - Copyright (c) 2026 Kambrium Software GmbH
+  - Licensed under the MIT License.
+  -->
 <script lang="ts">
 
   import { Button, ButtonGroup } from 'flowbite-svelte';
-  import type { DiscoveredDevice, Preset } from '$lib/utils/boseShared';
+  import type { DiscoveredDevice } from '$lib/utils/boseShared';
   import { isPresetActive } from '$lib/utils/boseShared';
 
   interface Props {
@@ -33,10 +33,8 @@ Licensed under the MIT License.
         await updatePresets();
       }
       
-      await fetch(`/api/key/${encodeURIComponent(device.ip)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: `PRESET_${presetId}` })
+      await fetch(`/api/command/PRESET_${presetId}/${encodeURIComponent(device.ip)}`, {
+        method: 'POST'
       });
       
       if (onPresetSelected) {

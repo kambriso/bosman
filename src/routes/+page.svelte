@@ -266,10 +266,8 @@
 
   async function selectPreset(d: Device, presetId: number) {
     try {
-      await fetch(`/api/key/${encodeURIComponent(d.ip)}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key: `PRESET_${presetId}` })
+      await fetch(`/api/command/PRESET_${presetId}/${encodeURIComponent(d.ip)}`, {
+        method: 'POST'
       });
       setTimeout(() => updateNowPlaying(d), 1000);
     } catch (e) {
