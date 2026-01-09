@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
 import { defineConfig, mergeConfig } from 'vitest/config';
 
 import viteConfig from './vite.config';

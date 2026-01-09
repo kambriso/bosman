@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
 import type { RequestHandler } from '@sveltejs/kit';
 import { play as playCommand } from '$lib/server/soundtouch';
 

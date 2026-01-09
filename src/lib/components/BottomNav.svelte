@@ -1,4 +1,9 @@
+<!--
+Copyright (c) 2026 Kambrium Software GmbH
+Licensed under the MIT License.
+-->
 <script lang="ts">
+
   import { BottomNav, BottomNavItem, DarkMode } from 'flowbite-svelte';
   import { HomeSolid, MusicSolid, GridSolid, InfoCircleSolid } from 'flowbite-svelte-icons';
 

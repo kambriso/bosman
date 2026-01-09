@@ -1,4 +1,9 @@
+<!--
+Copyright (c) 2026 Kambrium Software GmbH
+Licensed under the MIT License.
+-->
 <script lang="ts">
+
   import { Button, Spinner, Alert } from 'flowbite-svelte';
   import { onMount, onDestroy } from 'svelte';
   import type { Device as DiscoveredDevice, ZoneInfo } from '$lib/utils/boseShared';

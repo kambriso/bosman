@@ -1,15 +1,14 @@
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
 import SSDP from 'node-ssdp';
 import { XMLParser } from 'fast-xml-parser';
-import type { 
-  DiscoveredDevice, 
-  NowPlayingInfo, 
-  VolumeInfo, 
-  Preset, 
-  ZoneInfo 
-} from '$lib/utils/boseShared';
-import { 
-  parseNowPlayingXml as sharedParseNowPlayingXml, 
-  parseVolumeXml as sharedParseVolumeXml 
+import type { DiscoveredDevice, NowPlayingInfo, Preset, VolumeInfo, ZoneInfo } from '$lib/utils/boseShared';
+import {
+  parseNowPlayingXml as sharedParseNowPlayingXml,
+  parseVolumeXml as sharedParseVolumeXml
 } from '$lib/utils/boseShared';
 
 const { Client: SSDPClient } = SSDP;
@@ -277,7 +276,7 @@ function parsePresetsXml(xml: string): Preset[] {
 
   const rawPresets = presetsObj.preset ? (Array.isArray(presetsObj.preset) ? presetsObj.preset : [presetsObj.preset]) : [];
   return rawPresets.map((p: any) => ({
-    id: parseInt(p.id, 10),
+    id: Number.parseInt(p.id, 10),
     itemName: p.ContentItem?.itemName || '',
     source: p.ContentItem?.source || '',
     location: p.ContentItem?.location || '',
@@ -500,8 +499,6 @@ export async function boseBrowse(ip: string, params: BrowseParams): Promise<Brow
 }
 
 export async function boseSelectStoredMusic(ip: string, args: { sourceAccount: string; location: string; itemName: string; isPresetable?: boolean }) {
-  const host = bracketHostIfNeeded(ip);
-  const url = `http://${host}:8090/select`;
   const isPresetable = args.isPresetable ?? true;
   const body =
     `<ContentItem source="STORED_MUSIC" sourceAccount="${escapeXml(args.sourceAccount)}" location="${escapeXml(args.location)}" isPresetable="${isPresetable ? 'true' : 'false'}">` +
@@ -521,11 +518,11 @@ export async function setMusicServiceAccount(ip: string, displayName: string, us
 
 function escapeXml(s: string) {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('\'', '&apos;');
 }
 
 function parseBrowseResponse(xml: string): BrowseItem[] {

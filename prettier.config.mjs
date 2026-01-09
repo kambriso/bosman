@@ -1,4 +1,9 @@
 /*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
+/*
  * Copyright (c) 2025. Kambrium Software GmbH
  *
  * This software is confidential and proprietary information of Kambrium Software GmbH.

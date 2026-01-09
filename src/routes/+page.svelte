@@ -1,3 +1,7 @@
+<!--
+Copyright (c) 2026 Kambrium Software GmbH
+Licensed under the MIT License.
+-->
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import { Button, Card, Spinner, Alert, Accordion, AccordionItem, Range, Badge, Carousel, Thumbnails, ButtonGroup } from 'flowbite-svelte';

@@ -1,4 +1,9 @@
+<!--
+Copyright (c) 2026 Kambrium Software GmbH
+Licensed under the MIT License.
+-->
 <script lang="ts">
+
   import { onMount } from 'svelte';
   import { Button, Card, Spinner, Alert, Listgroup, ListgroupItem } from 'flowbite-svelte';
   import { AngleRightOutline, PlayOutline } from 'flowbite-svelte-icons';

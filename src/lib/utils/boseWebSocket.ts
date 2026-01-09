@@ -1,5 +1,10 @@
-import type { SoundTouchUpdate, UpdateCallback, ConnectionCallback } from './boseShared';
-import { parseNowPlayingXml, parseVolumeXml, parseUpdateXml } from './boseShared';
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
+import type { ConnectionCallback, UpdateCallback } from './boseShared';
+import { parseUpdateXml } from './boseShared';
 
 export class BoseWebSocketClient {
   private socket: WebSocket | null = null;

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
 /**** @type {import('tailwindcss').Config} ****/
 module.exports = {
   content: [

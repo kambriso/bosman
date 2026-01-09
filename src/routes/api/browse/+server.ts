@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
 import type { RequestHandler } from '@sveltejs/kit';
 import { boseBrowse } from '$lib/server/soundtouch';
 
@@ -13,8 +18,8 @@ export const GET: RequestHandler = async ({ url }) => {
       source: 'STORED_MUSIC',
       sourceAccount,
       containerLocation,
-      startItem: startItem ? parseInt(startItem, 10) : undefined,
-      numItems: numItems ? parseInt(numItems, 10) : undefined
+      startItem: startItem ? Number.parseInt(startItem, 10) : undefined,
+      numItems: numItems ? Number.parseInt(numItems, 10) : undefined
     });
     return new Response(JSON.stringify({ items }), { headers: { 'Content-Type': 'application/json' } });
   } catch (e: any) {

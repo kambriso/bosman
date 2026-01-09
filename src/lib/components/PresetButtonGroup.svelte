@@ -1,4 +1,9 @@
+<!--
+Copyright (c) 2026 Kambrium Software GmbH
+Licensed under the MIT License.
+-->
 <script lang="ts">
+
   import { Button, ButtonGroup } from 'flowbite-svelte';
   import type { DiscoveredDevice, Preset } from '$lib/utils/boseShared';
   import { isPresetActive } from '$lib/utils/boseShared';

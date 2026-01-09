@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) 2026 Kambrium Software GmbH
+ * Licensed under the MIT License.
+ */
+
 import SSDP from 'node-ssdp';
 import { XMLParser } from 'fast-xml-parser';
 
@@ -99,7 +104,7 @@ function parseSoapBrowseResponse(xml: string) {
       title: c.title || 'Unknown',
       id: c.id || '',
       objectId: c.id || '',
-      childCount: c.childCount ? parseInt(c.childCount, 10) : undefined
+      childCount: c.childCount ? Number.parseInt(c.childCount, 10) : undefined
     });
   }
 
