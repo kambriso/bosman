@@ -1,6 +1,8 @@
-# Bosman — Bose SoundTouch Manager
+# Bosman — Bose SoundTouch™  Manager
 
 Bosman is a modern, independent open-source solution for managing and controlling Bose SoundTouch™ devices in your local home network.
+
+![Bosman Screenshot](src/assets/screenshot.png)
 
 The app provides an intuitive user interface for controlling volume, playback, presets, and multi-room zones, built with Svelte 5 and modern web technologies.
 
