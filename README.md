@@ -1,47 +1,57 @@
-# BosMan — Bose SoundTouch Manager
+# Bosman — Bose SoundTouch Manager
 
-BosMan is a SvelteKit app (Tailwind + Flowbite-Svelte) intended to be promoted later to a Capacitor app for App Store and Play Store. It discovers Bose SoundTouch devices on your local network and lists them.
+Bosman is a modern, independent open-source solution for managing and controlling Bose SoundTouch™ devices in your local home network.
 
-API specification reference: doc/3885_soundtouchapi_webservices_v1.1.0.pdf
+The app provides an intuitive user interface for controlling volume, playback, presets, and multi-room zones, built with Svelte 5 and modern web technologies.
 
-## Features (initial)
-- Server-side discovery of Bose SoundTouch devices via SSDP and verification via the SoundTouch REST API (`/info` on port 8090)
-- Simple UI to trigger discovery and display devices (name, IP, device ID, MAC when available)
+## ✨ Features
 
-## Prerequisites
-- Node.js 18+ (for native `fetch` on the server route) and npm or pnpm
+- **Automatic Device Discovery:** Finds SoundTouch devices in the local network using SSDP.
+- **Real-time Synchronization:** Status updates (Now Playing, volume) via WebSockets directly from the device.
+- **Multi-room Control:** Easily manage zones (Master/Member setups).
+- **Preset Management:** Quick access to your stored favorites.
+- **Media Server Support:** Browse local DLNA media servers and play content directly on your devices.
+- **Modern Interface:** Optimized for desktop and mobile (Capacitor support).
 
-## Setup
-```bash
-npm install
-npm run dev
-```
-Open http://localhost:5173 (or the URL shown) and you should see the app. It will automatically attempt discovery; you can click "Discover Devices" to re-scan.
+## 🚀 Quick Start
 
-Note: Discovery runs on the SvelteKit server (Node) because browsers cannot perform SSDP. Ensure the server is running on the same local network as your Bose device and that UDP multicast is allowed.
+### Prerequisites
 
-## Building
-```bash
-npm run build
-npm run preview
-```
+- Node.js 18 or higher
+- A local network with Bose SoundTouch™ devices
 
-## Capacitor (future)
-This repo is prepared to be wrapped with Capacitor for mobile distribution. In a Capacitor runtime, SSDP discovery will need to run using a native plugin or a small local Node/bridge; the current implementation works in a Node context (dev/preview). Future work will add a Capacitor plugin or use a local network scanning approach compatible with mobile.
+### Installation & Startup
 
-## Project Structure
-- `src/routes/+page.svelte` — UI listing discovered devices
-- `src/routes/api/devices/+server.ts` — server API endpoint performing discovery
-- `src/lib/server/soundtouch.ts` — SSDP discovery and `/info` parsing
-- `tailwind.config.cjs` / `postcss.config.cjs` — Tailwind + Flowbite setup
+1. Clone the repository:
+   ```bash
+   git clone https://github.com/your-username/bosman.git
+   cd bosman
+   ```
 
-module.exports = {
-  plugins: {
-    '@tailwindcss/postcss': {},
-    autoprefixer: {}
-  }
-};
+2. Install dependencies:
+   ```bash
+   npm install
+   ```
 
-## Troubleshooting
-- No devices found: verify the Bose device is on and on the same subnet, and that your OS/network allows UDP multicast (SSDP) and TCP port 8090.
-- If running in environments without Node networking (some serverless), discovery will not work; run locally or with an adapter that provides a Node server.
+3. Start the development server:
+   ```bash
+   npm run dev
+   ```
+
+Open `http://localhost:5173` in your browser. The app will automatically start searching for devices in your network.
+
+## ⚖️ Legal Disclaimer
+
+**Bosman is an independent software solution and is not affiliated with Bose Corporation.**
+
+"Bose", "SoundTouch", and the associated logos are registered trademarks of Bose Corporation. This project uses the unofficial SoundTouch Webservices API v1.1.0 to communicate with the devices. Use at your own risk. Kambrium Software GmbH assumes no liability for any damage or malfunctions to your devices.
+
+## 📄 License
+
+This project is licensed under the **MIT License**. See [LICENSE](LICENSE) for details.
+
+Copyright (c) 2026 Kambrium Software GmbH
+
+---
+
+*For technical details and contribution information, see [CONTRIBUTING.md](CONTRIBUTING.md).*
