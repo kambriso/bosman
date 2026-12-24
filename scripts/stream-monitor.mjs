@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
 import { parseArgs } from 'node:util';
 
-const HELP = `Aufruf: node scripts/stream-monitor.mjs <stream-url> [Optionen]
+const HELP = `Aufruf: node stream-monitor.mjs <stream-url> [Optionen]
 
 Prüft regelmäßig, ob ein Stream wirklich Audiodaten liefert.
 Unterstützt MP3/AAC/Ogg (Icecast, SHOUTcast), M3U- und PLS-Playlists sowie HLS.
